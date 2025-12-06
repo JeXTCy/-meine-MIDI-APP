@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Music Arranger Generator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/midi-writer-js@2.1.4/browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            background-color: #121212;
+            color: #e0e0e0;
+            font-family: 'Inter', sans-serif;
+        }
+        .timeline-container {
+            overflow-x: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #4b5563 #1f2937;
+        }
+        .block-card {
+            transition: all 0.3s ease;
+        }
+        .block-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+        }
+        .active-block {
+            border: 2px solid #60a5fa;
+            box-shadow: 0 0 15px rgba(96, 165, 250, 0.3);
+        }
+        /* Custom gradient animations */
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .animate-pulse-slow {
+            animation: pulse-glow 3s infinite;
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header / Controls -->
+    <header class="bg-gray-900 border-b border-gray-800 p-4 sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto flex flex-col gap-4">
+            
+            <!-- Top Bar: Title & Nav -->
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">AI Arranger</h1>
+                </div>
+
+                <div class="flex bg-gray-800 rounded-lg p-1 border border-gray-700">
+                    <button id="viewArrangerBtn" class="px-4 py-2 rounded-md text-sm font-medium transition-all bg-gray-700 text-white shadow">Arranger</button>
+                    <button id="viewEditorBtn" class="px-4 py-2 rounded-md text-sm font-medium text-gray-400 hover:text-white transition-all">ABC Editor</button>
+                </div>
+            </div>
+
+            <!-- Arranger Controls (Visible only in Arranger View) -->
+            <div id="arrangerControls" class="flex flex-wrap justify-center items-center gap-4 bg-gray-800/50 p-3 rounded-xl border border-gray-700/50">
+                <select id="genreSelect" class="bg-gray-900 text-white px-4 py-2 rounded-lg border border-gray-700 focus:border-blue-500 focus:outline-none text-sm">
+                    <option value="pop">Modern Pop</option>
+                    <option value="edm">EDM / House</option>
+                    <option value="rock">Indie Rock</option>
+                    <option value="hiphop">Lo-Fi Hip Hop</option>
+                    <option value="cinematic">Cinematic Score</option>
+                    <optgroup label="Psytrance Families">
+                        <option value="goa">Goa Trance</option>
+                        <option value="fullon">Full-On Psy</option>
+                        <option value="darkpsy">Dark Psy</option>
+                        <option value="forest">Forest Psy</option>
+                        <option value="twilight">Twilight Psy</option>
+                        <option value="hitech">Hi-Tech</option>
+                        <option value="suomi">Suomi / Suomisaundi</option>
+                        <option value="progpsy">Progressive Psy</option>
+                    </optgroup>
+                </select>
+                
+                <select id="moodSelect" class="bg-gray-900 text-white px-4 py-2 rounded-lg border border-gray-700 focus:border-blue-500 focus:outline-none text-sm">
+                    <option value="happy">Happy / Uplifting</option>
+                    <option value="sad">Sad / Melancholic</option>
+                    <option value="energetic">Energetic / Intense</option>
+                    <option value="chill">Chill / Relaxed</option>
+                </select>
+
+                <div class="flex items-center gap-2 px-2">
+                    <span class="text-xs text-gray-400">Length:</span>
+                    <input type="range" id="lengthSlider" min="2" max="12" value="3" class="w-24 accent-blue-500">
+                    <span id="lengthDisplay" class="text-xs font-mono w-8">3m</span>
+                </div>
+
+                <button id="generateBtn" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 py-2 rounded-lg transition-all shadow-lg shadow-blue-900/50 flex items-center gap-2 text-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                    Generate
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-grow flex flex-col p-6 max-w-7xl mx-auto w-full gap-8">
+        
+        <!-- View: Arranger -->
+        <div id="arrangerView" class="flex flex-col gap-8">
+        
+        <!-- Stats / Summary -->
+        <div id="summaryPanel" class="hidden grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Full MIDI Download Button (Mobile/Desktop) -->
+            <div class="md:col-span-3 flex justify-end">
+                 <button id="downloadFullMidiBtn" class="bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-lg shadow-lg shadow-green-900/30 flex items-center gap-2 transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    Download Full Arrangement MIDI
+                </button>
+            </div>
+            <div class="bg-gray-800 rounded-xl p-4 border border-gray-700">
+                <h3 class="text-gray-400 text-sm uppercase tracking-wider mb-1">Estimated Duration</h3>
+                <p id="totalDuration" class="text-2xl font-bold text-white">03:15</p>
+            </div>
+            <div class="bg-gray-800 rounded-xl p-4 border border-gray-700">
+                <h3 class="text-gray-400 text-sm uppercase tracking-wider mb-1">Key Signature</h3>
+                <p id="keySignature" class="text-2xl font-bold text-purple-400">C Major</p>
+            </div>
+            <div class="bg-gray-800 rounded-xl p-4 border border-gray-700 flex justify-between items-center">
+                <div>
+                    <h3 class="text-gray-400 text-sm uppercase tracking-wider mb-1">BPM</h3>
+                    <p id="bpmValue" class="text-2xl font-bold text-green-400">120</p>
+                </div>
+                <button id="exportBtn" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-md text-sm transition-colors flex items-center gap-2 group relative" title="Copy Arrangement to Clipboard">
+                    <span id="copyTooltip" class="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-black text-white text-xs py-1 px-2 rounded opacity-0 transition-opacity pointer-events-none whitespace-nowrap">Copied!</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                    </svg>
+                    Export Text
+                </button>
+            </div>
+        </div>
+
+        <!-- Timeline View -->
+        <div class="bg-gray-800/50 rounded-2xl border border-gray-700 p-6 min-h-[200px] flex flex-col justify-center relative">
+            <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center text-gray-500">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mb-4 opacity-20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                </svg>
+                <p class="text-lg">Select parameters and hit Generate to create an arrangement</p>
+            </div>
+            
+            <div id="timeline" class="timeline-container flex gap-2 py-4 px-2 w-full overflow-x-auto hidden">
+                <!-- Blocks will be injected here -->
+            </div>
+        </div>
+
+        <!-- Details Inspector -->
+        <div id="detailsPanel" class="hidden bg-gray-900 rounded-2xl border border-gray-700 overflow-hidden flex-grow">
+            <div class="p-6 border-b border-gray-800 flex justify-between items-center bg-gray-800/80">
+                <div>
+                    <h2 id="sectionTitle" class="text-2xl font-bold text-white">Verse 1</h2>
+                    <p id="sectionBars" class="text-gray-400 text-sm">8 Bars • Medium Energy</p>
+                </div>
+                <div class="h-10 w-10 rounded-full bg-gray-700 flex items-center justify-center" id="sectionIcon">
+                    <!-- Dynamic Icon -->
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-0">
+                <div class="p-6 border-b md:border-b-0 md:border-r border-gray-800">
+                    <h3 class="text-blue-400 font-semibold mb-4 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                        </svg>
+                        Instrumentation
+                    </h3>
+                    <ul id="instrumentList" class="space-y-3 text-gray-300">
+                        <!-- List items -->
+                    </ul>
+                </div>
+                
+                <div class="p-6">
+                    <h3 class="text-purple-400 font-semibold mb-4 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                        Suggested Chord Progression
+                    </h3>
+                    <div id="chordProgression" class="flex flex-wrap gap-2">
+                        <!-- Chords -->
+                    </div>
+
+                    <div class="mt-4 flex items-center gap-3">
+                        <button id="downloadSectionMidiBtn" class="text-xs bg-gray-700 hover:bg-gray-600 text-white px-3 py-2 rounded border border-gray-600 flex items-center gap-2 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Download Section MIDI
+                        </button>
+                    </div>
+
+                    <div class="mt-6 p-4 bg-gray-800 rounded-lg">
+                        <h4 class="text-gray-400 text-xs uppercase mb-2">Production Tip</h4>
+                        <p id="productionTip" class="text-sm text-gray-300 italic">"Try low-passing the drums here for a build-up effect."</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABC Notation Panel -->
+        <div id="abcPanel" class="hidden bg-gray-900 rounded-2xl border border-gray-700 p-6">
+            <h3 class="text-green-400 font-semibold mb-4 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                ABC Notation (Preview)
+            </h3>
+            <pre id="abcOutput" class="bg-black/50 p-4 rounded-lg text-xs font-mono text-green-300 overflow-x-auto border border-gray-800 whitespace-pre-wrap h-48"></pre>
+        </div>
+        </div> <!-- End of Arranger View -->
+
+        <!-- View: ABC Editor -->
+        <div id="editorView" class="hidden flex flex-col gap-6 h-full">
+            
+            <!-- Editor Toolbar -->
+            <div class="flex flex-wrap justify-between items-center bg-gray-800 p-4 rounded-xl border border-gray-700">
+                <div class="flex gap-2">
+                    <button id="abcCopyBtn" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded text-sm flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                        Copy
+                    </button>
+                    <button id="abcPasteBtn" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded text-sm flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                        Paste
+                    </button>
+                    <button id="abcClearBtn" class="bg-gray-700 hover:bg-red-900/50 text-red-300 px-3 py-1.5 rounded text-sm flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                        Clear
+                    </button>
+                </div>
+                <div class="flex gap-2 items-center">
+                    <select id="exampleSelect" class="bg-gray-900 text-white px-3 py-1.5 rounded border border-gray-600 text-sm">
+                        <option value="">Load Example...</option>
+                        <option value="mary">Mary Had a Little Lamb</option>
+                        <option value="twinkle">Twinkle Twinkle Little Star</option>
+                        <option value="happy">Happy Birthday</option>
+                        <option value="ode">Ode to Joy</option>
+                    </select>
+                    <button id="randomAbcBtn" class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded text-sm flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                        Random
+                    </button>
+                </div>
+            </div>
+
+            <!-- Text Area -->
+            <textarea id="abcEditorInput" class="flex-grow bg-gray-900 text-green-400 font-mono p-6 rounded-2xl border border-gray-700 focus:border-blue-500 focus:outline-none resize-none text-sm leading-relaxed shadow-inner min-h-[300px]" spellcheck="false" placeholder="X:1&#10;T:Title&#10;M:4/4&#10;K:C&#10;CDEF GABc | ..."></textarea>
+
+            <!-- Playback Controls -->
+            <div class="bg-gray-800 p-6 rounded-2xl border border-gray-700 flex flex-col md:flex-row justify-between items-center gap-6">
+                <div class="flex items-center gap-4">
+                    <button id="playAbcBtn" class="w-12 h-12 rounded-full bg-green-500 hover:bg-green-400 flex items-center justify-center text-white shadow-lg shadow-green-900/50 transition-transform active:scale-95">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 pl-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    </button>
+                    <button id="stopAbcBtn" class="w-12 h-12 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-white shadow-lg shadow-red-900/50 transition-transform active:scale-95">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+                    </button>
+                    <div class="ml-4 flex flex-col">
+                        <div class="flex justify-between text-xs text-gray-400 mb-1">
+                            <span>Tempo</span>
+                            <span id="editorBpmDisplay">120 BPM</span>
+                        </div>
+                        <input type="range" id="editorBpmSlider" min="60" max="240" value="120" class="w-48 accent-green-500">
+                    </div>
+                </div>
+
+                <button id="downloadAbcMidiBtn" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-lg font-semibold shadow-lg shadow-blue-900/30 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                    Download MIDI
+                </button>
+            </div>
+
+        </div>
+
+    </main>
+
+    <script>
+        // --- Data & Logic ---
+
+        const GENRES = {
+            pop: {
+                bpmRange: [90, 125],
+                structures: [
+                    ['Intro', 'Verse 1', 'Pre-Chorus', 'Chorus', 'Verse 2', 'Pre-Chorus', 'Chorus', 'Bridge', 'Chorus', 'Outro'],
+                    ['Intro', 'Chorus', 'Verse 1', 'Chorus', 'Verse 2', 'Chorus', 'Bridge', 'Chorus', 'Outro']
+                ],
+                instruments: ['Synth Pad', 'Electric Guitar (Clean)', 'Bass Guitar', 'Drum Kit (Electronic)', 'Vocals', 'Piano'],
+                keys: ['C Major', 'G Major', 'D Major', 'A Minor', 'E Minor']
+            },
+            edm: {
+                bpmRange: [120, 130],
+                structures: [
+                    ['Intro', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Outro'],
+                    ['DJ Intro', 'Verse', 'Build-Up', 'Drop', 'Verse 2', 'Build-Up', 'Drop', 'Outro']
+                ],
+                instruments: ['Saw Synth', 'Sub Bass', 'Kick Drum (909)', 'Hi-Hats', 'Riser FX', 'Vocal Chops'],
+                keys: ['F Minor', 'G Minor', 'A Minor', 'C Minor']
+            },
+            rock: {
+                bpmRange: [110, 150],
+                structures: [
+                    ['Intro', 'Verse 1', 'Chorus', 'Verse 2', 'Chorus', 'Solo', 'Chorus', 'Outro'],
+                    ['Intro', 'Riff', 'Verse 1', 'Pre-Chorus', 'Chorus', 'Verse 2', 'Chorus', 'Bridge', 'Chorus', 'Outro']
+                ],
+                instruments: ['Distorted Guitar', 'Overdrive Guitar', 'Bass Guitar', 'Acoustic Drum Kit', 'Vocals'],
+                keys: ['E Major', 'A Major', 'E Minor', 'B Minor']
+            },
+            hiphop: {
+                bpmRange: [70, 95],
+                structures: [
+                    ['Intro', 'Hook', 'Verse 1', 'Hook', 'Verse 2', 'Hook', 'Outro'],
+                    ['Intro', 'Verse 1', 'Hook', 'Verse 2', 'Hook', 'Outro']
+                ],
+                instruments: ['Vinyl Sample', 'Rhodes Piano', '808 Bass', 'Kick & Snare', 'Hi-Hat Rolls'],
+                keys: ['C Minor', 'F Minor', 'Bb Minor', 'Eb Major']
+            },
+            cinematic: {
+                bpmRange: [60, 90],
+                structures: [
+                    ['Intro (Atmosphere)', 'Theme A', 'Theme B', 'Climax', 'Resolution', 'Outro'],
+                    ['Drone Intro', 'Slow Build', 'Main Theme', 'Variation', 'Fade Out']
+                ],
+                instruments: ['Violin Section', 'Cello Section', 'French Horns', 'Timpani', 'Piano', 'Ambient Drone'],
+                keys: ['D Minor', 'A Minor', 'C Major', 'G Minor']
+            },
+            goa: {
+                bpmRange: [130, 150],
+                structures: [
+                    ['Intro', 'Build', 'Main Riff', 'Acid Line', 'Break', 'Climax', 'Outro'],
+                    ['Intro', 'Atmosphere', 'Kick In', 'Acid Build', 'Drop', 'Twist', 'Outro']
+                ],
+                instruments: ['TB-303 Acid', 'Kick (Goa)', 'Open Hat', 'Sitar Sample', 'Arp Synth', 'Phrygian Pad'],
+                keys: ['Phrygian E', 'Phrygian F', 'Phrygian G', 'A Minor', 'D Minor']
+            },
+            fullon: {
+                bpmRange: [140, 148],
+                structures: [
+                    ['DJ Intro', 'Build', 'Drop 1', 'Breakdown', 'Build-Up', 'Drop 2 (Power)', 'Outro'],
+                    ['Intro', 'Rolling Bass', 'Lead In', 'Drop', 'Melodic Break', 'Final Drop', 'Outro']
+                ],
+                instruments: ['Saw Lead', 'Crystal Pluck', 'Rolling Bass (KBBB)', 'Snare Riser', 'FM Stabs', 'Vocal Gate'],
+                keys: ['F# Minor', 'G Minor', 'A Minor', 'G# Minor']
+            },
+            darkpsy: {
+                bpmRange: [150, 160],
+                structures: [
+                    ['Atmosphere', 'Kick In', 'Dark Riff', 'Tension', 'Chaos', 'Outro'],
+                    ['Intro', 'Fast Bass', 'Glitch Seq', 'Break', 'Drop', 'Outro']
+                ],
+                instruments: ['Dark Pad', 'Granular FX', 'Fast Bassline', 'Distorted Lead', 'Cyber Kick', 'Metal Perc'],
+                keys: ['D# Minor', 'F Minor', 'E Minor']
+            },
+            forest: {
+                bpmRange: [145, 150],
+                structures: [
+                    ['Nature Ambience', 'Swamp Intro', 'Organic Groove', 'Deep Forest', 'Outro'],
+                    ['Intro', 'Tribal Build', 'Forest Drop', 'Mosquito Lead', 'Outro']
+                ],
+                instruments: ['Organic Foley', 'Deep Bass', 'Wooden Percussion', 'Swamp Pad', 'Squish FX', 'Owl Hoot'],
+                keys: ['E Minor', 'F Minor', 'G Minor']
+            },
+            twilight: {
+                bpmRange: [145, 148],
+                structures: [
+                    ['Intro', 'Night Groove', 'Twilight Zone', 'Rhythmic Break', 'Drop', 'Outro'],
+                    ['DJ Intro', 'Tech Riff', 'Dark Melodic', 'Drop', 'Outro']
+                ],
+                instruments: ['Night Lead', 'Groovy Bass', 'Tech FX', 'Metallic Snare', 'Dark Pluck'],
+                keys: ['F# Minor', 'G# Minor', 'A Minor']
+            },
+            hitech: {
+                bpmRange: [160, 230],
+                structures: [
+                    ['Intro', 'Warp Speed', 'Glitch Storm', 'Break', 'Hyper Drop', 'Outro'],
+                    ['Atmosphere', 'Blast Off', 'Machine Gun Bass', 'Aliens', 'Outro']
+                ],
+                instruments: ['FM Synth', 'Hyper Bass', 'Laser FX', 'Glitch Samples', 'Machine Snare'],
+                keys: ['F Minor', 'F# Minor', 'G Minor']
+            },
+            suomi: {
+                bpmRange: [135, 150],
+                structures: [
+                    ['Weird Intro', 'Funky Groove', 'Guitar Riff', 'Silly Break', 'Jump Drop', 'Outro'],
+                    ['Intro', 'Bounce Bass', 'Video Game FX', 'Melody', 'Outro']
+                ],
+                instruments: ['Quirky Synth', 'Speech Sample', 'Funky Bass', 'Organ', 'Clavinet', '8-bit FX'],
+                keys: ['C Major', 'A Minor', 'D Major']
+            },
+            progpsy: {
+                bpmRange: [128, 138],
+                structures: [
+                    ['Intro', 'Groove A', 'Groove B', 'Atmospheric Break', 'Drop', 'Outro'],
+                    ['Minimal Intro', 'Offbeat Bass', 'Stab Seq', 'Build', 'Deep Drop', 'Outro']
+                ],
+                instruments: ['Minimal Kick', 'Offbeat Bass', 'Stab Synth', 'Prog Pluck', 'Reverb Kick', 'Shaker'],
+                keys: ['E Minor', 'A Minor', 'G Minor']
+            }
+        };
+
+        const SECTION_DETAILS = {
+            'Intro': { color: 'from-gray-700 to-gray-600', energy: 2, bars: 8 },
+            'Verse 1': { color: 'from-blue-700 to-blue-600', energy: 4, bars: 16 },
+            'Verse 2': { color: 'from-blue-700 to-blue-600', energy: 5, bars: 16 },
+            'Pre-Chorus': { color: 'from-indigo-600 to-indigo-500', energy: 6, bars: 8 },
+            'Chorus': { color: 'from-purple-600 to-pink-600', energy: 9, bars: 16 },
+            'Hook': { color: 'from-purple-600 to-pink-600', energy: 8, bars: 8 },
+            'Drop': { color: 'from-red-600 to-orange-600', energy: 10, bars: 16 },
+            'Bridge': { color: 'from-teal-600 to-teal-500', energy: 6, bars: 8 },
+            'Breakdown': { color: 'from-gray-600 to-gray-500', energy: 3, bars: 8 },
+            'Build-Up': { color: 'from-yellow-600 to-orange-500', energy: 8, bars: 8 },
+            'Solo': { color: 'from-red-500 to-pink-500', energy: 9, bars: 16 },
+            'Outro': { color: 'from-gray-700 to-gray-600', energy: 2, bars: 8 },
+            'Theme A': { color: 'from-emerald-700 to-emerald-600', energy: 5, bars: 16 },
+            'Theme B': { color: 'from-emerald-600 to-emerald-500', energy: 6, bars: 16 },
+            'Climax': { color: 'from-red-700 to-red-600', energy: 10, bars: 16 },
+            'Resolution': { color: 'from-blue-800 to-blue-700', energy: 3, bars: 8 },
+            // Psytrance & Extended Sections
+            'Atmosphere': { color: 'from-indigo-900 to-gray-800', energy: 3, bars: 16 },
+            'Nature Ambience': { color: 'from-green-900 to-gray-800', energy: 2, bars: 16 },
+            'Build': { color: 'from-yellow-600 to-orange-500', energy: 7, bars: 8 },
+            'Acid Build': { color: 'from-yellow-500 to-lime-500', energy: 8, bars: 8 },
+            'Main Riff': { color: 'from-green-500 to-emerald-600', energy: 8, bars: 16 },
+            'Acid Line': { color: 'from-lime-500 to-green-600', energy: 9, bars: 16 },
+            'Break': { color: 'from-gray-600 to-gray-500', energy: 4, bars: 8 },
+            'Twist': { color: 'from-purple-500 to-indigo-600', energy: 7, bars: 8 },
+            'Kick In': { color: 'from-red-600 to-pink-600', energy: 8, bars: 16 },
+            'Drop 1': { color: 'from-red-600 to-orange-600', energy: 9, bars: 16 },
+            'Drop 2': { color: 'from-red-700 to-orange-700', energy: 10, bars: 16 },
+            'Hyper Drop': { color: 'from-pink-600 to-red-600', energy: 10, bars: 16 },
+            'Glitch Storm': { color: 'from-pink-600 to-rose-600', energy: 10, bars: 16 },
+            'Organic Groove': { color: 'from-green-700 to-emerald-800', energy: 6, bars: 16 },
+            'Deep Forest': { color: 'from-emerald-900 to-green-900', energy: 5, bars: 16 },
+            'Night Groove': { color: 'from-indigo-900 to-purple-900', energy: 6, bars: 16 },
+            'Twilight Zone': { color: 'from-purple-800 to-indigo-800', energy: 7, bars: 16 },
+            'Warp Speed': { color: 'from-red-600 to-yellow-500', energy: 9, bars: 16 },
+            'Machine Gun Bass': { color: 'from-gray-900 to-red-900', energy: 10, bars: 16 },
+            'Funky Groove': { color: 'from-orange-500 to-yellow-500', energy: 7, bars: 16 }
+        };
+
+        const PRODUCTION_TIPS = [
+            "Try automating the reverb wetness during transitions.",
+            "Layer a white noise sweep to add energy.",
+            "Remove the bass for the first half of this section.",
+            "Double track the main melody here.",
+            "Add some saturation to the drums for grit.",
+            "Use a high-pass filter sweep to build tension.",
+            "Sidechain the pads to the kick drum.",
+            "Introduce a counter-melody in a higher octave."
+        ];
+
+        // --- Constants for Music Logic ---
+        const KEY_MAPPINGS = {
+            'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3, 'E': 4, 'F': 5, 
+            'F#': 6, 'Gb': 6, 'G': 7, 'G#': 8, 'Ab': 8, 'A': 9, 'A#': 10, 'Bb': 10, 'B': 11
+        };
+
+        const SCALES = {
+            'Major': [0, 2, 4, 5, 7, 9, 11],
+            'Minor': [0, 2, 3, 5, 7, 8, 10],
+            'Phrygian': [0, 1, 3, 5, 7, 8, 10] // Common in Psytrance
+        };
+
+        // Roman numerals to scale degree (0-based index) and chord type
+        const ROMAN_NUMERALS = {
+            'Major': {
+                'I': { degree: 0, type: 'major' },
+                'ii': { degree: 1, type: 'minor' },
+                'iii': { degree: 2, type: 'minor' },
+                'IV': { degree: 3, type: 'major' },
+                'V': { degree: 4, type: 'major' },
+                'vi': { degree: 5, type: 'minor' },
+                'vii°': { degree: 6, type: 'dim' }
+            },
+            'Minor': {
+                'i': { degree: 0, type: 'minor' },
+                'ii°': { degree: 1, type: 'dim' },
+                'III': { degree: 2, type: 'major' },
+                'iv': { degree: 3, type: 'minor' },
+                'v': { degree: 4, type: 'minor' },
+                'VI': { degree: 5, type: 'major' },
+                'VII': { degree: 6, type: 'major' }
+            },
+            'Phrygian': {
+                'I': { degree: 0, type: 'major' }, // Spanish Phrygian often uses Major I
+                'II': { degree: 1, type: 'major' },
+                'iii': { degree: 2, type: 'dim' }, // Approx
+                'iv': { degree: 3, type: 'minor' }
+            }
+        };
+
+        // --- State ---
+        let currentArrangement = [];
+        let currentGenre = 'pop';
+        let currentKey = 'C Major';
+        let currentBPM = 120;
+        let currentActiveSectionIndex = 0;
+
+        // --- Elements ---
+        const els = {
+            generateBtn: document.getElementById('generateBtn'),
+            genreSelect: document.getElementById('genreSelect'),
+            moodSelect: document.getElementById('moodSelect'),
+            lengthSlider: document.getElementById('lengthSlider'),
+            lengthDisplay: document.getElementById('lengthDisplay'),
+            timeline: document.getElementById('timeline'),
+            emptyState: document.getElementById('emptyState'),
+            summaryPanel: document.getElementById('summaryPanel'),
+            detailsPanel: document.getElementById('detailsPanel'),
+            abcPanel: document.getElementById('abcPanel'),
+            abcOutput: document.getElementById('abcOutput'),
+            bpmValue: document.getElementById('bpmValue'),
+            keySignature: document.getElementById('keySignature'),
+            totalDuration: document.getElementById('totalDuration'),
+            sectionTitle: document.getElementById('sectionTitle'),
+            sectionBars: document.getElementById('sectionBars'),
+            instrumentList: document.getElementById('instrumentList'),
+            chordProgression: document.getElementById('chordProgression'),
+            productionTip: document.getElementById('productionTip'),
+            exportBtn: document.getElementById('exportBtn'),
+            copyTooltip: document.getElementById('copyTooltip'),
+            downloadFullMidiBtn: document.getElementById('downloadFullMidiBtn'),
+            downloadSectionMidiBtn: document.getElementById('downloadSectionMidiBtn')
+        };
+
+        // --- Initialization ---
+        
+        els.lengthSlider.addEventListener('input', (e) => {
+            els.lengthDisplay.textContent = e.target.value + 'm';
+        });
+
+        els.generateBtn.addEventListener('click', generateArrangement);
+        
+        els.exportBtn.addEventListener('click', () => {
+            if (currentArrangement.length === 0) return;
+            // ... (existing export logic)
+            let exportText = `AI ARRANGEMENT - ${els.genreSelect.value.toUpperCase()}\n`;
+            exportText += `Key: ${currentKey} | BPM: ${currentBPM} | Duration: ${calculateTotalDuration()}\n\n`;
+            exportText += `STRUCTURE:\n`;
+            currentArrangement.forEach((section, i) => {
+                exportText += `${i+1}. ${section.name} (${section.bars} bars)\n`;
+                exportText += `   Chords: ${section.chords.join(' - ')}\n`;
+                exportText += `   Tip: ${section.tip}\n`;
+            });
+            navigator.clipboard.writeText(exportText).then(() => {
+                els.copyTooltip.textContent = "Copied!";
+                els.copyTooltip.classList.remove('opacity-0');
+                setTimeout(() => { els.copyTooltip.classList.add('opacity-0'); }, 2000);
+            });
+        });
+
+        els.downloadFullMidiBtn.addEventListener('click', () => {
+            downloadMidi(currentArrangement, true);
+        });
+
+        els.downloadSectionMidiBtn.addEventListener('click', () => {
+            if(currentArrangement[currentActiveSectionIndex]) {
+                downloadMidi([currentArrangement[currentActiveSectionIndex]], false);
+            }
+        });
+
+        // --- Functions ---
+
+        function getRandomItem(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        function generateArrangement() {
+            const genre = els.genreSelect.value;
+            const mood = els.moodSelect.value;
+            const lengthMultiplier = parseInt(els.lengthSlider.value); 
+
+            const genreData = GENRES[genre];
+            
+            // Set Global Song Stats
+            let baseBPM = Math.floor(Math.random() * (genreData.bpmRange[1] - genreData.bpmRange[0] + 1)) + genreData.bpmRange[0];
+            
+            // Mood Logic Adjustments
+            if (mood === 'chill' || mood === 'sad') {
+                baseBPM = Math.max(genreData.bpmRange[0], baseBPM - 10);
+                currentKey = getRandomItem(genreData.keys.filter(k => k.includes('Minor') || k.includes('Flat')));
+                if (!currentKey) currentKey = getRandomItem(genreData.keys); 
+            } else if (mood === 'energetic' || mood === 'happy') {
+                baseBPM = Math.min(genreData.bpmRange[1], baseBPM + 10);
+                currentKey = getRandomItem(genreData.keys.filter(k => k.includes('Major')));
+                if (!currentKey) currentKey = getRandomItem(genreData.keys); 
+            } else {
+                 currentKey = getRandomItem(genreData.keys);
+            }
+            currentBPM = baseBPM;
+            
+            // Structure Generation Logic - Extended for longer songs
+            let structureTemplate = [...getRandomItem(genreData.structures)];
+            
+            // Extend based on length slider (up to 10 mins)
+            // 2-3: Short, 4-5: Standard, 6-8: Extended, 9-10: Marathon
+            if (lengthMultiplier > 8) {
+                // Double the main content
+                const core = structureTemplate.slice(1, structureTemplate.length - 1);
+                structureTemplate.splice(structureTemplate.length - 1, 0, ...core);
+            } else if (lengthMultiplier > 5) {
+                // Add extra verse/chorus
+                structureTemplate.splice(Math.floor(structureTemplate.length/2), 0, ...['Verse 3', 'Chorus']);
+            } else if (lengthMultiplier < 3) {
+                if(structureTemplate.length > 6) structureTemplate.splice(2, 2);
+            }
+
+            // Build arrangement object
+            currentArrangement = structureTemplate.map((sectionName, index) => {
+                const baseDetails = SECTION_DETAILS[sectionName] || SECTION_DETAILS[sectionName.replace(/\s\d+$/, '')] || { color: 'from-gray-600 to-gray-500', energy: 5, bars: 8 };
+                
+                // Scale bars if length multiplier is huge (make sections longer)
+                let bars = baseDetails.bars;
+                if(lengthMultiplier >= 9 && bars < 16) bars *= 2;
+
+                let adjustedEnergy = baseDetails.energy;
+                if (mood === 'chill') adjustedEnergy = Math.max(1, adjustedEnergy - 2);
+                if (mood === 'energetic') adjustedEnergy = Math.min(10, adjustedEnergy + 1);
+
+                return {
+                    id: index,
+                    name: sectionName,
+                    bars: bars,
+                    color: baseDetails.color,
+                    energy: adjustedEnergy,
+                    chords: generateChords(currentKey, adjustedEnergy),
+                    instruments: generateInstruments(genreData.instruments, adjustedEnergy),
+                    tip: getRandomItem(PRODUCTION_TIPS)
+                };
+            });
+
+            renderUI();
+            generateABC();
+        }
+
+        function generateChords(keyString, energy) {
+            // Identify Mode
+            let mode = 'Major';
+            if (keyString.includes('Minor')) mode = 'Minor';
+            if (keyString.includes('Phrygian')) mode = 'Phrygian';
+
+            const availableNumerals = Object.keys(ROMAN_NUMERALS[mode] || ROMAN_NUMERALS['Major']);
+            
+            const count = 4;
+            let progression = [];
+            for(let i=0; i<count; i++) {
+                progression.push(getRandomItem(availableNumerals));
+            }
+            
+            // High energy/Intro usually starts on root
+            if (energy > 8 || energy < 3) {
+                progression[0] = availableNumerals[0]; // I or i
+            }
+            return progression;
+        }
+
+        function generateInstruments(availableInstruments, energy) {
+            let count = Math.max(1, Math.floor((energy / 10) * availableInstruments.length));
+            const shuffled = [...availableInstruments].sort(() => 0.5 - Math.random());
+            return shuffled.slice(0, count + 1); 
+        }
+
+        function calculateTotalDuration() {
+            let totalBars = currentArrangement.reduce((sum, section) => sum + section.bars, 0);
+            const totalBeats = totalBars * 4;
+            const totalSeconds = (totalBeats / currentBPM) * 60;
+            const mins = Math.floor(totalSeconds / 60);
+            const secs = Math.floor(totalSeconds % 60);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        // --- MIDI & ABC Generation ---
+
+        function getMidiNote(noteName, octave) {
+            // Simple parser: "C", "C#", "Db"...
+            // This needs to handle the key context in real app, here we simplify
+            const base = KEY_MAPPINGS[noteName] || 0;
+            return 12 * (octave + 1) + base;
+        }
+
+        function getKeyData(keyString) {
+            // Split "C Major" -> Root: C, Type: Major
+            const parts = keyString.split(' ');
+            const rootName = parts[0];
+            let type = parts[1] || 'Major';
+            if(parts[0] === 'Phrygian') { 
+                // Handle "Phrygian E"
+                // Logic in genres was "Phrygian E"
+                type = 'Phrygian';
+                // root is parts[1]
+            }
+            
+            // Fix specific parsing for currentKey format
+            let root = 'C';
+            let scaleType = 'Major';
+
+            if (keyString.startsWith('Phrygian')) {
+                scaleType = 'Phrygian';
+                root = keyString.split(' ')[1];
+            } else {
+                root = parts[0];
+                scaleType = parts[1] || 'Major';
+            }
+
+            return { root, scaleType };
+        }
+
+        function getChordNotes(rootNoteName, scaleType, romanNumeral) {
+            // 1. Get Scale Root MIDI
+            let rootMidi = getMidiNote(rootNoteName, 4); // Middle C octave
+            
+            // 2. Get Intervals for the Scale
+            const scaleIntervals = SCALES[scaleType] || SCALES['Major'];
+            
+            // 3. Get Chord Degree from Roman Numeral
+            const chordData = (ROMAN_NUMERALS[scaleType] || ROMAN_NUMERALS['Major'])[romanNumeral];
+            if (!chordData) return [rootMidi, rootMidi+4, rootMidi+7]; // Fallback C Major
+
+            const degreeIndex = chordData.degree;
+            
+            // 4. Build Triad based on scale notes
+            // We need to pick the 1st, 3rd, and 5th note relative to the degree index in the scale
+            // We handle wrapping around the octave
+            const getNoteInScale = (idx) => {
+                const octaveOffset = Math.floor(idx / 7);
+                const scaleIndex = idx % 7;
+                return rootMidi + (octaveOffset * 12) + scaleIntervals[scaleIndex];
+            };
+
+            const n1 = getNoteInScale(degreeIndex);
+            const n2 = getNoteInScale(degreeIndex + 2);
+            const n3 = getNoteInScale(degreeIndex + 4);
+
+            return [n1, n2, n3];
+        }
+
+        function downloadMidi(sections, isFullSong) {
+            if (!window.MidiWriter) {
+                alert("MIDI library not loaded yet.");
+                return;
+            }
+
+            const track = new MidiWriter.Track();
+            
+            // Define Tempo
+            track.setTempo(currentBPM);
+            
+            // Parse Key
+            const { root, scaleType } = getKeyData(currentKey);
+
+            // Iterate sections
+            sections.forEach(section => {
+                // Each section has 'bars' and 'chords' (array of 4 strings usually)
+                // We distribute the chords evenly across the bars
+                const barsPerChord = section.bars / section.chords.length;
+                
+                section.chords.forEach(chordName => {
+                    // Get MIDI notes for this chord
+                    const notes = getChordNotes(root, scaleType, chordName);
+                    
+                    // Create a note event
+                    // Duration is in "ticks". T128 = 16th note? 
+                    // MidiWriter uses '1' for quarter note, '4' for whole note usually represented differently
+                    // Wait, MidiWriter uses: '1', '2', '4', '8', '16', '32', '64'
+                    // '1' = Whole note
+                    // '4' = Quarter note
+                    // We want to hold the chord for 'barsPerChord' bars.
+                    // 1 Bar = 1 Whole note ('1')
+                    // We need to add multiple events if duration > 1 bar, or use 'wait'
+                    
+                    // For simplicity, let's add a chord event for each bar
+                    for (let b = 0; b < barsPerChord; b++) {
+                         // Add Note On/Off
+                         track.addEvent(new MidiWriter.NoteEvent({
+                             pitch: notes,
+                             duration: '1' // Whole note (1 bar in 4/4)
+                         }));
+                    }
+                });
+            });
+
+            const write = new MidiWriter.Writer(track);
+            
+            // Trigger Download
+            const blob = new Blob([write.buildFile()], { type: 'audio/midi' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = isFullSong ? `Arrangement_${els.genreSelect.value}.mid` : `Section_${sections[0].name}.mid`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function generateABC() {
+            // Simplified ABC generation for display
+            const { root, scaleType } = getKeyData(currentKey);
+            
+            let abc = `X:1\n`;
+            abc += `T:AI Arrangement - ${els.genreSelect.value}\n`;
+            abc += `M:4/4\n`;
+            abc += `L:1/1\n`; // Default length whole note
+            abc += `K:${root.replace('b', 'b').replace('#', '^')}${scaleType === 'Minor' ? 'm' : ''}\n`; // Basic key mapping
+            abc += `Q:1/4=${currentBPM}\n`;
+            
+            currentArrangement.forEach(section => {
+                abc += `\n% ${section.name} (${section.bars} bars)\n`;
+                // Map chords to rough ABC text (just printing chord names as text for now or root notes)
+                // ABC uses "C", "D", etc.
+                // Let's just list the chords as text annotations
+                let line = "";
+                section.chords.forEach(chord => {
+                     line += `"${chord}" [${root}]${section.bars/section.chords.length} | `; 
+                });
+                abc += line + "\n";
+            });
+
+            els.abcOutput.textContent = abc;
+            els.abcPanel.classList.remove('hidden');
+        }
+
+        function renderUI() {
+            els.emptyState.classList.add('hidden');
+            els.timeline.classList.remove('hidden');
+            els.summaryPanel.classList.remove('hidden');
+            els.detailsPanel.classList.remove('hidden');
+
+            // Render Header Stats
+            els.bpmValue.textContent = currentBPM;
+            els.keySignature.textContent = currentKey;
+            els.totalDuration.textContent = calculateTotalDuration();
+
+            // Render Timeline
+            els.timeline.innerHTML = '';
+            currentArrangement.forEach((section, index) => {
+                const block = document.createElement('div');
+                // Width proportional to bars
+                const widthClass = section.bars >= 16 ? 'min-w-[160px]' : 'min-w-[100px]';
+                
+                block.className = `block-card relative cursor-pointer rounded-lg p-3 bg-gradient-to-br ${section.color} ${widthClass} flex-shrink-0 h-32 flex flex-col justify-between border border-white/10`;
+                block.onclick = () => selectSection(index);
+
+                block.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <span class="font-bold text-white text-shadow-sm truncate">${section.name}</span>
+                        <span class="text-xs bg-black/30 px-1.5 py-0.5 rounded text-white">${section.bars} bars</span>
+                    </div>
+                    <div class="w-full bg-black/20 h-1 rounded-full overflow-hidden mt-2">
+                        <div class="h-full bg-white/70" style="width: ${section.energy * 10}%"></div>
+                    </div>
+                    <div class="text-xs text-white/70 mt-auto truncate">
+                        ${section.instruments.slice(0, 2).join(', ')}...
+                    </div>
+                `;
+                els.timeline.appendChild(block);
+            });
+
+            // Select first block by default (or keep current if valid)
+            if (currentActiveSectionIndex >= currentArrangement.length) currentActiveSectionIndex = 0;
+            selectSection(currentActiveSectionIndex);
+        }
+
+        function selectSection(index) {
+            currentActiveSectionIndex = index;
+            const section = currentArrangement[index];
+            const blocks = els.timeline.children;
+            
+            // Update visuals for active state
+            for (let i = 0; i < blocks.length; i++) {
+                if (i === index) {
+                    blocks[i].classList.add('active-block');
+                    blocks[i].classList.remove('opacity-60');
+                } else {
+                    blocks[i].classList.remove('active-block');
+                    blocks[i].classList.add('opacity-60');
+                }
+            }
+
+            // Update Details Panel
+            els.sectionTitle.textContent = section.name;
+            els.sectionBars.textContent = `${section.bars} Bars • Energy Level ${section.energy}/10`;
+            
+            // Production Tip
+            els.productionTip.textContent = `"${section.tip}"`;
+
+            // Instruments List
+            els.instrumentList.innerHTML = section.instruments.map(inst => `
+                <li class="flex items-center gap-2">
+                    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                    ${inst}
+                </li>
+            `).join('');
+
+            // Chords
+            els.chordProgression.innerHTML = section.chords.map(chord => `
+                <div class="px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-center min-w-[3rem]">
+                    <span class="text-xl font-bold text-white">${chord}</span>
+                </div>
+            `).join('');
+
+            // Scroll timeline to keep active in view if needed
+            if(blocks[index]) {
+                blocks[index].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
+        }
+
+        // --- NEW: ABC Editor & Player Logic ---
+
+        const abcEls = {
+            viewArrangerBtn: document.getElementById('viewArrangerBtn'),
+            viewEditorBtn: document.getElementById('viewEditorBtn'),
+            arrangerView: document.getElementById('arrangerView'),
+            editorView: document.getElementById('editorView'),
+            arrangerControls: document.getElementById('arrangerControls'),
+            
+            editorInput: document.getElementById('abcEditorInput'),
+            copyBtn: document.getElementById('abcCopyBtn'),
+            pasteBtn: document.getElementById('abcPasteBtn'),
+            clearBtn: document.getElementById('abcClearBtn'),
+            exampleSelect: document.getElementById('exampleSelect'),
+            randomBtn: document.getElementById('randomAbcBtn'),
+            
+            playBtn: document.getElementById('playAbcBtn'),
+            stopBtn: document.getElementById('stopAbcBtn'),
+            bpmSlider: document.getElementById('editorBpmSlider'),
+            bpmDisplay: document.getElementById('editorBpmDisplay'),
+            downloadMidiBtn: document.getElementById('downloadAbcMidiBtn')
+        };
+
+        // View Switching
+        abcEls.viewArrangerBtn.addEventListener('click', () => {
+            abcEls.arrangerView.classList.remove('hidden');
+            abcEls.arrangerControls.classList.remove('hidden');
+            abcEls.editorView.classList.add('hidden');
+            abcEls.viewArrangerBtn.classList.replace('text-gray-400', 'text-white');
+            abcEls.viewArrangerBtn.classList.add('bg-gray-700', 'shadow');
+            abcEls.viewEditorBtn.classList.replace('text-white', 'text-gray-400');
+            abcEls.viewEditorBtn.classList.remove('bg-gray-700', 'shadow');
+        });
+
+        abcEls.viewEditorBtn.addEventListener('click', () => {
+            abcEls.arrangerView.classList.add('hidden');
+            abcEls.arrangerControls.classList.add('hidden');
+            abcEls.editorView.classList.remove('hidden');
+            abcEls.viewEditorBtn.classList.replace('text-gray-400', 'text-white');
+            abcEls.viewEditorBtn.classList.add('bg-gray-700', 'shadow');
+            abcEls.viewArrangerBtn.classList.replace('text-white', 'text-gray-400');
+            abcEls.viewArrangerBtn.classList.remove('bg-gray-700', 'shadow');
+        });
+
+        // Editor Actions
+        abcEls.copyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(abcEls.editorInput.value);
+            alert("Copied to clipboard!");
+        });
+
+        abcEls.pasteBtn.addEventListener('click', async () => {
+            try {
+                const text = await navigator.clipboard.readText();
+                abcEls.editorInput.value = text;
+            } catch (err) {
+                alert("Failed to read clipboard");
+            }
+        });
+
+        abcEls.clearBtn.addEventListener('click', () => {
+            abcEls.editorInput.value = '';
+        });
+
+        // ABC Examples
+        const ABC_EXAMPLES = {
+            mary: `X:1
+T:Mary Had a Little Lamb
+M:4/4
+L:1/4
+K:C
+Q:1/4=120
+EDCD | EEE2 | DDD2 | EGG2 |
+EDCD | EEEE | DDED | C4 |]`,
+            twinkle: `X:2
+T:Twinkle Twinkle Little Star
+M:4/4
+L:1/4
+K:C
+Q:1/4=100
+CCGGAAG2 | FFEEDDC2 |
+GGFFEED2 | GGFFEED2 |
+CCGGAAG2 | FFEEDDC2 |]`,
+            happy: `X:3
+T:Happy Birthday
+M:3/4
+L:1/4
+K:C
+Q:1/4=140
+G/2G/2 | AGc | B2 G/2G/2 | AGd | c2 G/2G/2 |
+gec | BA f/2f/2 | ecd | c2 |]`,
+            ode: `X:4
+T:Ode to Joy
+M:4/4
+L:1/4
+K:C
+Q:1/4=120
+EEFG | GFED | CCDE | E3/2D/2D2 |
+EEFG | GFED | CCDE | D3/2C/2C2 |]`
+        };
+
+        abcEls.exampleSelect.addEventListener('change', (e) => {
+            if (ABC_EXAMPLES[e.target.value]) {
+                abcEls.editorInput.value = ABC_EXAMPLES[e.target.value];
+            }
+        });
+
+        abcEls.randomBtn.addEventListener('click', () => {
+            const notes = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+            let abc = "X:99\nT:Random Melody\nM:4/4\nL:1/4\nK:C\nQ:1/4=120\n";
+            for(let i=0; i<16; i++) {
+                const n = notes[Math.floor(Math.random() * notes.length)];
+                abc += n + (Math.random() > 0.5 ? "2" : "") + " ";
+                if ((i+1) % 4 === 0) abc += "| ";
+            }
+            abcEls.editorInput.value = abc;
+        });
+
+        // --- Playback Engine (Tone.js) ---
+        let polySynth;
+        let isPlaying = false;
+
+        function initAudio() {
+            if (!polySynth) {
+                polySynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0.3, release: 1 }
+                }).toDestination();
+            }
+        }
+
+        abcEls.bpmSlider.addEventListener('input', (e) => {
+            abcEls.bpmDisplay.textContent = e.target.value + " BPM";
+            Tone.Transport.bpm.value = parseInt(e.target.value);
+        });
+
+        // Simple ABC Parser
+        function parseABC(abcText) {
+            const lines = abcText.split('\n');
+            let defaultDuration = 1/4; // L header default
+            let bpm = 120;
+            let notes = [];
+            let currentMeasure = 0;
+            let currentTime = 0; // In beats (quarter notes usually)
+            
+            // Simple regex to match notes: [Note][Accidentals][Octave][Duration]
+            // Very simplified regex: matches C, ^C, _C, C', C,, C2, C/2
+            // This is a demo parser, not full ABC spec compliant
+            const noteRegex = /([_^=]?[a-zA-Z])([',]*)(\d+(?:\/\d+)?|\/?\d*)?/g; 
+
+            // 1. Parse Headers first
+            lines.forEach(line => {
+                line = line.trim();
+                if (line.startsWith('L:')) {
+                    const val = line.split(':')[1].trim();
+                    const parts = val.split('/');
+                    if(parts.length === 2) defaultDuration = parseInt(parts[0]) / parseInt(parts[1]);
+                }
+                if (line.startsWith('Q:')) {
+                    // Q:1/4=120
+                    const val = line.split('=')[1];
+                    if(val) bpm = parseInt(val);
+                }
+                // Ignore others for now
+            });
+
+            // 2. Parse Notes
+            // We treat the duration relative to a Whole note (4 beats usually) if L=1/1? 
+            // No, in ABC L:1/4 means a standalone "C" is a quarter note.
+            // Tone.js timing is in beats (quarter notes).
+            // If L:1/4, "C" = 1 beat. "C2" = 2 beats. "C/2" = 0.5 beats.
+            
+            // Convert L factor to beat multiplier. 
+            // Standard beat is 1/4 note. 
+            // If L:1/4, multiplier = 1. 
+            // If L:1/8, multiplier = 0.5.
+            const beatMultiplier = defaultDuration / (1/4);
+
+            lines.forEach(line => {
+                if (line.match(/^[A-Z]:/)) return; // Skip headers
+                if (line.startsWith('%')) return; // Skip comments
+
+                let match;
+                while ((match = noteRegex.exec(line)) !== null) {
+                    // match[0] full string
+                    // match[1] Note (C, ^C, c)
+                    // match[2] Octave (', ,)
+                    // match[3] Duration (2, /2, /)
+                    
+                    const noteChar = match[1];
+                    if (noteChar.toLowerCase() === 'z') {
+                        // Rest
+                        let duration = 1;
+                        if (match[3]) {
+                            if(match[3] === '/') duration = 0.5;
+                            else if(match[3].includes('/')) {
+                                const parts = match[3].split('/');
+                                const num = parts[0] === '' ? 1 : parseInt(parts[0]);
+                                const den = parts[1] === '' ? 2 : parseInt(parts[1]);
+                                duration = num/den;
+                            } else {
+                                duration = parseFloat(match[3]);
+                            }
+                        }
+                        currentTime += duration * beatMultiplier;
+                    } else {
+                        // Pitch logic
+                        // ABC: C = Middle C (actually C4 or C5 depending on convention, usually C in standard is C4? No, K: treble, C is C4?)
+                        // Let's map: C = C4, c = C5.
+                        let octave = 4;
+                        let pitchClass = noteChar;
+                        
+                        if (noteChar === noteChar.toLowerCase()) {
+                            octave = 5;
+                            pitchClass = noteChar.toUpperCase();
+                        }
+                        
+                        // Handle octave modifiers
+                        if (match[2]) {
+                            for(let char of match[2]) {
+                                if (char === "'") octave++;
+                                if (char === ",") octave--;
+                            }
+                        }
+
+                        // Handle accidentals in noteChar (e.g. ^C)
+                        let accidental = "";
+                        if (pitchClass.startsWith('^')) { accidental = "#"; pitchClass = pitchClass.substring(1); }
+                        if (pitchClass.startsWith('_')) { accidental = "b"; pitchClass = pitchClass.substring(1); } // Tone.js uses 'b' not '_'
+                        if (pitchClass.startsWith('=')) { accidental = ""; pitchClass = pitchClass.substring(1); }
+
+                        const noteName = pitchClass + accidental + octave;
+
+                        // Duration logic
+                        let duration = 1;
+                        if (match[3]) {
+                            if(match[3] === '/') duration = 0.5;
+                            else if(match[3].includes('/')) {
+                                const parts = match[3].split('/');
+                                const num = parts[0] === '' ? 1 : (parts[0] ? parseInt(parts[0]) : 1);
+                                const den = parts[1] === '' ? 2 : parseInt(parts[1]);
+                                duration = num/den;
+                            } else {
+                                duration = parseFloat(match[3]);
+                            }
+                        }
+
+                        const finalDuration = duration * beatMultiplier;
+                        
+                        notes.push({
+                            note: noteName,
+                            duration: finalDuration, // in beats
+                            startTime: currentTime
+                        });
+
+                        currentTime += finalDuration;
+                    }
+                }
+            });
+
+            return { notes, bpm };
+        }
+
+        abcEls.playBtn.addEventListener('click', async () => {
+            await Tone.start();
+            initAudio();
+            
+            if (isPlaying) {
+                Tone.Transport.stop();
+                Tone.Transport.cancel();
+            }
+
+            const abcData = parseABC(abcEls.editorInput.value);
+            Tone.Transport.bpm.value = abcData.bpm || parseInt(abcEls.bpmSlider.value);
+            
+            abcData.notes.forEach(n => {
+                // n.duration is in beats. Tone.js can take "4n", "8n" or seconds. 
+                // Since transport is BPM based, we can pass time in beats?
+                // Tone.Transport.schedule uses seconds or measures:beats:sixteenths.
+                // Easier: convert beats to seconds based on current BPM?
+                // Or just schedule relative: "0:0:0" + offset.
+                // Actually, Tone.Transport accepts seconds.
+                // 1 beat = 60/BPM seconds.
+                // Better: use Transport time signature notation if possible, or just seconds.
+                
+                // Let's use simple conversion for stability:
+                const beatTime = 60 / Tone.Transport.bpm.value;
+                const startTime = n.startTime * beatTime;
+                const durationTime = n.duration * beatTime;
+
+                Tone.Transport.schedule((time) => {
+                    polySynth.triggerAttackRelease(n.note, durationTime, time);
+                }, `+${startTime}`);
+            });
+
+            Tone.Transport.start();
+            isPlaying = true;
+        });
+
+        abcEls.stopBtn.addEventListener('click', () => {
+            Tone.Transport.stop();
+            Tone.Transport.cancel();
+            isPlaying = false;
+        });
+
+        // --- ABC MIDI Download ---
+        abcEls.downloadMidiBtn.addEventListener('click', () => {
+            if (!window.MidiWriter) return alert("MIDI Engine not loaded");
+            
+            const abcData = parseABC(abcEls.editorInput.value);
+            const track = new MidiWriter.Track();
+            track.setTempo(abcData.bpm || 120);
+            
+            // We need to convert absolute start times back to relative delta durations for MIDI?
+            // Or use wait. MidiWriter is event based.
+            // We iterate notes sequentially. If there is a gap (rest), we use wait.
+            
+            let lastEndTime = 0;
+
+            abcData.notes.forEach(n => {
+                // Check for rest/gap
+                const gap = n.startTime - lastEndTime;
+                if (gap > 0.01) {
+                    // Add wait event. Gap is in beats. 
+                    // MidiWriter '1' is whole note (4 beats). '4' is quarter note (1 beat).
+                    // Wait argument: 'T128' is ticks. 
+                    // MidiWriter addEvent(note, duration).
+                    // To add silence, we can use 'wait' method on the writer? No, track.wait().
+                    // track.wait(duration array/string).
+                    // '4' = 1 beat. 
+                    // So gap * 1? No.
+                    // MidiWriter: '1' = Whole, '4' = Quarter, '8' = Eighth.
+                    // So 1 beat = '4'. 
+                    // gap (beats) -> duration inputs.
+                    // This is tricky with arbitrary floats.
+                    // Approximation: convert to ticks. T128 = 128 ticks per beat usually?
+                    // MidiWriter default is 128 ticks per quarter note.
+                    const ticks = Math.round(gap * 128);
+                    track.wait('T' + ticks); 
+                }
+
+                // Add Note
+                // Duration in beats. 1 beat = 128 ticks.
+                const ticks = Math.round(n.duration * 128);
+                
+                // Pitch: need midi number? Or string. MidiWriter takes strings like 'C4'.
+                track.addEvent(new MidiWriter.NoteEvent({
+                    pitch: [n.note],
+                    duration: 'T' + ticks
+                }));
+
+                lastEndTime = n.startTime + n.duration;
+            });
+
+            const write = new MidiWriter.Writer(track);
+            const blob = new Blob([write.buildFile()], { type: 'audio/midi' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'abc_export.mid';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        });
+
+    </script>
+</body>
+</html>

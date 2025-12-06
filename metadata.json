@@ -1,0 +1,5 @@
+{
+  "name": "Copy of AI Arranger - Psytrance Edition",
+  "description": "Ein clientseitiger AI-Musik-Arranger spezialisiert auf Psytrance-Subgenres. Erstellt Songstrukturen, Akkordfolgen und exportiert MIDI & ABC-Notation.",
+  "requestFramePermissions": []
+}

@@ -1,0 +1,2011 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Arranger</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/midi-writer-js@2.0.5/build/index.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body { 
+            background: #0b0b0f; 
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0b0b0f; }
+        ::-webkit-scrollbar-thumb { background: #2b2f3a; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3b4050; }
+        
+        /* Glassmorphism */
+        .glass {
+            background: rgba(24, 28, 36, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        /* Glow effects */
+        .glow-blue {
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5), 0 0 40px rgba(59, 130, 246, 0.3);
+        }
+        
+        .glow-cyan {
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.5);
+        }
+        
+        /* Section card gradients */
+        .section-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+            opacity: 0.6;
+        }
+        
+        .section-card:hover {
+            opacity: 0.85;
+            transform: translateY(-2px);
+        }
+        
+        .section-card.active {
+            opacity: 1;
+            transform: scale(1.02);
+        }
+        
+        /* ABC Textarea */
+        .abc-textarea {
+            font-family: 'Courier New', monospace;
+            background: #0f1117;
+            color: #4ade80;
+            border: 1px solid #2b2f3a;
+            resize: vertical;
+        }
+        
+        /* Button states */
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+        }
+        
+        .btn-secondary {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(59, 130, 246, 0.2);
+            border-color: rgba(59, 130, 246, 0.5);
+        }
+        
+        /* Energy meter */
+        .energy-bar {
+            height: 4px;
+            background: linear-gradient(90deg, #10b981 0%, #fbbf24 50%, #ef4444 100%);
+            border-radius: 2px;
+        }
+        
+        /* Chord badge */
+        .chord-badge {
+            background: rgba(59, 130, 246, 0.15);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+        
+        /* Timeline scrollbar */
+        .timeline-scroll::-webkit-scrollbar {
+            height: 6px;
+        }
+        
+        /* Download link invisible */
+        #downloadLink { display: none; }
+        
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            background: #111;
+            border: 1px solid #3b82f6;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            z-index: 1000;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .tooltip.show {
+            opacity: 1;
+        }
+
+        /* Hi-Hat Gen Specifics */
+        .hh-grid-row { display: flex; gap: 2px; margin-bottom: 2px; }
+        .hh-step { 
+            width: 30px; height: 40px; 
+            background: #1f2937; 
+            border: 1px solid #374151; 
+            border-radius: 2px; 
+            cursor: pointer;
+            position: relative;
+        }
+        .hh-step.active { background: #3b82f6; }
+        .hh-step.accent { border-color: #fbbf24; box-shadow: 0 0 4px #fbbf24; }
+        .hh-step.ghost { opacity: 0.4; }
+        .hh-step.playing { background: #ffffff !important; }
+        
+        .hh-velocity-lane {
+            height: 60px; 
+            background: #111827; 
+            position: relative; 
+            border-bottom: 1px solid #374151;
+            margin-bottom: 8px;
+            cursor: crosshair;
+        }
+        .hh-velocity-bar {
+            position: absolute;
+            bottom: 0;
+            width: 28px; /* Slightly less than step width */
+            background: #10b981;
+            opacity: 0.7;
+            pointer-events: none;
+        }
+
+        /* Vertical Slider Wrapper */
+        .v-slider-container {
+            height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .v-slider {
+            transform: rotate(-90deg);
+            width: 100px;
+            height: 20px;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+<!-- App Container -->
+<div id="app" class="min-h-screen flex flex-col">
+    
+    <!-- Header -->
+    <header class="sticky top-0 z-50 glass border-b border-gray-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-lg">
+                        AI
+                    </div>
+                    <h1 class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
+                        AI Arranger
+                    </h1>
+                </div>
+                
+                <!-- View Switcher -->
+                <div class="flex gap-2 glass rounded-xl p-1">
+                    <button id="viewArranger" class="px-6 py-2 rounded-lg font-medium transition-all btn-primary">
+                        Arranger
+                    </button>
+                    <button id="viewEditor" class="px-6 py-2 rounded-lg font-medium transition-all text-gray-400 hover:text-white">
+                        ABC Editor
+                    </button>
+                    <button id="viewHiHat" class="px-6 py-2 rounded-lg font-medium transition-all text-gray-400 hover:text-white">
+                        Hi-Hat Gen
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- ARRANGER VIEW -->
+        <div id="arrangerView" class="space-y-6">
+            
+            <!-- Controls -->
+            <div class="glass rounded-2xl p-6 space-y-4">
+                <h2 class="text-lg font-semibold text-cyan-400 mb-4">Arrangement-Generator</h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- Genre -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Genre</label>
+                        <select id="genreSelect" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="goa">Goa Trance</option>
+                            <option value="fullon">Full-On</option>
+                            <option value="darkpsy">Dark Psy</option>
+                            <option value="forest">Forest</option>
+                            <option value="twilight">Twilight</option>
+                            <option value="hitech">Hi-Tech</option>
+                            <option value="suomi">Suomi</option>
+                            <option value="progpsy">Progressive Psy</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Mood -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Stimmung</label>
+                        <select id="moodSelect" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="happy">Happy</option>
+                            <option value="sad">Sad</option>
+                            <option value="energetic">Energetic</option>
+                            <option value="chill">Chill</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Length -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-2">
+                            Länge: <span id="lengthValue" class="text-cyan-400">8 Min</span>
+                        </label>
+                        <input type="range" id="lengthSlider" min="2" max="16" value="8" 
+                               class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                    </div>
+                    
+                    <!-- Generate Button -->
+                    <div class="flex items-end">
+                        <button id="generateBtn" class="w-full btn-primary text-white font-semibold py-2.5 px-6 rounded-lg">
+                            🎵 Generieren
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Summary Panel -->
+            <div id="summaryPanel" class="glass rounded-2xl p-6 hidden">
+                <div class="flex items-start justify-between mb-4">
+                    <h2 class="text-lg font-semibold text-cyan-400">Arrangement-Übersicht</h2>
+                    <button id="toggleSummary" class="text-gray-400 hover:text-white">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </button>
+                </div>
+                
+                <div id="summaryContent" class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="bg-gray-900/50 rounded-lg p-4">
+                            <div class="text-sm text-gray-400 mb-1">Dauer</div>
+                            <div id="totalDuration" class="text-2xl font-bold text-white">--:--</div>
+                        </div>
+                        <div class="bg-gray-900/50 rounded-lg p-4">
+                            <div class="text-sm text-gray-400 mb-1">Tonart</div>
+                            <div id="keySignature" class="text-2xl font-bold text-white">---</div>
+                        </div>
+                        <div class="bg-gray-900/50 rounded-lg p-4">
+                            <div class="text-sm text-gray-400 mb-1">BPM</div>
+                            <div id="bpmDisplay" class="text-2xl font-bold text-white">---</div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex gap-3">
+                        <button id="exportTextBtn" class="flex-1 btn-secondary text-white font-medium py-2.5 px-4 rounded-lg">
+                            📋 Text Exportieren
+                        </button>
+                        <button id="exportFullMidiBtn" draggable="true" class="flex-1 btn-primary text-white font-medium py-2.5 px-4 rounded-lg">
+                            💾 MIDI Download (Drag&Drop)
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Timeline -->
+            <div id="timelinePanel" class="glass rounded-2xl p-6 hidden">
+                <h2 class="text-lg font-semibold text-cyan-400 mb-4">Timeline</h2>
+                <div id="timeline" class="overflow-x-auto timeline-scroll pb-4 flex gap-4">
+                    <!-- Section cards will be inserted here -->
+                </div>
+            </div>
+            
+            <!-- Details Panel -->
+            <div id="detailsPanel" class="glass rounded-2xl p-6 hidden">
+                <h2 class="text-lg font-semibold text-cyan-400 mb-4">Section-Details</h2>
+                <div id="detailsContent" class="text-gray-400 text-center py-8">
+                    Wähle eine Section aus der Timeline
+                </div>
+            </div>
+            
+            <!-- ABC Panel -->
+            <div id="abcPanel" class="glass rounded-2xl p-6 hidden">
+                <h2 class="text-lg font-semibold text-cyan-400 mb-4">ABC Notation (Generiert)</h2>
+                <pre id="abcOutput" class="abc-textarea rounded-lg p-4 text-sm overflow-x-auto whitespace-pre">Noch kein Arrangement generiert...</pre>
+            </div>
+            
+        </div>
+        
+        <!-- EDITOR VIEW -->
+        <div id="editorView" class="space-y-6 hidden">
+            
+            <!-- Toolbar -->
+            <div class="glass rounded-2xl p-4">
+                <div class="flex flex-wrap gap-3">
+                    <button id="copyBtn" class="btn-secondary text-white font-medium py-2 px-4 rounded-lg">
+                        📄 Kopieren
+                    </button>
+                    <button id="pasteBtn" class="btn-secondary text-white font-medium py-2 px-4 rounded-lg">
+                        📋 Einfügen
+                    </button>
+                    <button id="clearBtn" class="btn-secondary text-white font-medium py-2 px-4 rounded-lg">
+                        🗑️ Löschen
+                    </button>
+                    
+                    <div class="flex-1 border-l border-gray-700 pl-3">
+                        <label class="text-sm text-gray-400 mr-2">Beispiel laden:</label>
+                        <select id="exampleSelect" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5">
+                            <option value="">-- Wählen --</option>
+                            <option value="mary">Mary Had a Little Lamb</option>
+                            <option value="twinkle">Twinkle Twinkle Little Star</option>
+                            <option value="happy">Happy Birthday</option>
+                            <option value="ode">Ode an die Freude</option>
+                        </select>
+                    </div>
+                    
+                    <button id="randomBtn" class="btn-primary text-white font-medium py-2 px-4 rounded-lg">
+                        🎲 Random
+                    </button>
+                </div>
+            </div>
+            
+            <!-- ABC Editor -->
+            <div class="glass rounded-2xl p-6">
+                <h2 class="text-lg font-semibold text-cyan-400 mb-4">ABC Editor</h2>
+                <textarea id="abcEditor" rows="16" 
+                          class="w-full abc-textarea rounded-lg p-4 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                          placeholder="ABC-Notation hier eingeben..."></textarea>
+            </div>
+            
+            <!-- Player Controls -->
+            <div class="glass rounded-2xl p-6">
+                <h2 class="text-lg font-semibold text-cyan-400 mb-4">Playback & Export</h2>
+                
+                <div class="flex items-center gap-4 mb-4">
+                    <button id="playBtn" class="btn-primary text-white font-semibold py-2.5 px-6 rounded-lg">
+                        ▶️ Play
+                    </button>
+                    <button id="stopBtn" class="btn-secondary text-white font-semibold py-2.5 px-6 rounded-lg">
+                        ⏹️ Stop
+                    </button>
+                    
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-gray-400 mb-2">
+                            Tempo: <span id="tempoValue" class="text-cyan-400">120</span> BPM
+                        </label>
+                        <input type="range" id="tempoSlider" min="60" max="240" value="120" 
+                               class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                    </div>
+                    
+                    <button id="downloadMidiBtn" class="btn-primary text-white font-semibold py-2.5 px-6 rounded-lg">
+                        💾 MIDI Download
+                    </button>
+                </div>
+            </div>
+            
+        </div>
+
+        <!-- HI-HAT GEN VIEW -->
+        <div id="hiHatView" class="space-y-6 hidden">
+            
+            <!-- Header -->
+            <div class="flex justify-between items-center bg-gray-800 p-4 rounded-xl border border-gray-700">
+                <h1 class="text-xl font-bold text-white">Hi-Hat MIDI Generator</h1>
+                <div class="flex gap-2">
+                    <button id="hh_randomizeHiHats" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg flex items-center gap-2">
+                        🎲 Only Hi-Hats
+                    </button>
+                    <button id="hh_randomizeAllDrums" class="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg flex items-center gap-2">
+                        🎲 All Drums
+                    </button>
+                </div>
+                <div class="text-right">
+                    <div class="font-bold text-white">BEAT 2025</div>
+                    <a href="http://www.beat.de" target="_blank" class="text-xs text-gray-400 hover:text-white">www.beat.de</a>
+                </div>
+            </div>
+
+            <!-- Transport -->
+            <div class="glass rounded-2xl p-4 flex flex-wrap items-center gap-6">
+                <div class="flex gap-2">
+                    <button id="hh_playBtn" class="w-12 h-12 bg-green-600 hover:bg-green-500 rounded-full flex items-center justify-center text-2xl">▶️</button>
+                    <button id="hh_undoBtn" class="w-10 h-10 bg-gray-700 hover:bg-gray-600 rounded-full flex items-center justify-center" title="Undo">↩️</button>
+                    <button id="hh_redoBtn" class="w-10 h-10 bg-gray-700 hover:bg-gray-600 rounded-full flex items-center justify-center" title="Redo">↪️</button>
+                </div>
+                
+                <div class="flex items-center gap-3 border-l border-gray-700 pl-6">
+                    <div class="flex flex-col">
+                        <label class="text-xs text-gray-400">BPM <span id="hh_bpmValue" class="text-cyan-400">120</span></label>
+                        <input type="range" id="hh_bpm" min="60" max="200" value="120" class="w-32 accent-cyan-500">
+                    </div>
+                    <div class="flex flex-col">
+                        <label class="text-xs text-gray-400">Steps <span id="hh_stepsValue" class="text-cyan-400">16</span></label>
+                        <input type="range" id="hh_steps" min="16" max="64" step="16" value="16" class="w-32 accent-cyan-500">
+                    </div>
+                    <div class="flex items-center gap-2 ml-2">
+                        <input type="checkbox" id="hh_tripletMode" class="w-4 h-4 accent-cyan-500">
+                        <label class="text-sm text-gray-300">Triplet</label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Groove -->
+                <div class="glass rounded-xl p-4">
+                    <h3 class="text-sm font-bold text-gray-400 mb-3 uppercase">Groove</h3>
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-xs"><label>Swing</label><input type="number" id="hh_swing" value="0" max="60" class="w-12 bg-gray-800 rounded px-1 border border-gray-700"></div>
+                        <div class="flex justify-between text-xs"><label>Fill Gen</label><input type="range" id="hh_fillGenerator" class="w-20"></div>
+                        <div class="flex justify-between text-xs"><label>Syncopate</label><input type="range" id="hh_syncopate" max="30" class="w-20"></div>
+                        <div class="flex justify-between text-xs"><label>Offbeat</label><input type="range" id="hh_offbeat" class="w-20"></div>
+                        <div class="flex justify-between text-xs"><label>Ratchet</label><input type="range" id="hh_ratchetDepth" min="1" max="8" class="w-20"></div>
+                        <div class="flex justify-between text-xs"><label>Euclid</label><input type="range" id="hh_euclideanSpread" max="16" class="w-20"></div>
+                        <div class="flex justify-between text-xs"><label>Humanize</label><input type="range" id="hh_humanize" max="50" class="w-20"></div>
+                    </div>
+                </div>
+
+                <!-- Dynamics -->
+                <div class="glass rounded-xl p-4">
+                    <h3 class="text-sm font-bold text-gray-400 mb-3 uppercase">Dynamics</h3>
+                    <div class="space-y-2">
+                         <div class="flex justify-between text-xs"><label>Accent Lvl</label><input type="range" id="hh_accentLevel" min="90" max="127" class="w-20"></div>
+                         <div class="flex justify-between text-xs"><label>Beat Accent</label><input type="range" id="hh_beatAccent" class="w-20"></div>
+                         <div class="flex justify-between text-xs"><label>Only Beat 1</label><input type="checkbox" id="hh_onlyBeat1"></div>
+                         <div class="flex justify-between text-xs"><label>Ghost Lvl</label><input type="range" id="hh_ghostLevel" min="20" max="80" class="w-20"></div>
+                         <div class="flex justify-between text-xs"><label>Ghost Note</label><input type="range" id="hh_ghostNoteLevel" min="-50" max="-10" class="w-20"></div>
+                         <div class="flex justify-between text-xs">
+                             <label>Curve</label>
+                             <select id="hh_velocityCurve" class="bg-gray-800 text-xs rounded border border-gray-700"><option>Linear</option><option>Exp</option></select>
+                         </div>
+                    </div>
+                </div>
+
+                <!-- Open Hat -->
+                <div class="glass rounded-xl p-4">
+                    <h3 class="text-sm font-bold text-gray-400 mb-3 uppercase">Open Hat</h3>
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-xs"><label>Length (ms)</label><input type="number" id="hh_openLength" value="100" min="50" max="400" class="bg-gray-800 w-16 rounded px-1 border border-gray-700"></div>
+                    </div>
+                </div>
+
+                <!-- Metronome -->
+                <div class="glass rounded-xl p-4">
+                    <h3 class="text-sm font-bold text-gray-400 mb-3 uppercase">Metronome</h3>
+                    <div class="space-y-2">
+                         <div class="flex justify-between text-xs"><label>Enabled</label><input type="checkbox" id="hh_metronomeEnabled"></div>
+                         <div class="flex justify-between text-xs"><label>Volume</label><input type="range" id="hh_metronomeVolume" class="w-20"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sequencer -->
+            <div class="glass rounded-xl p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-lg font-bold text-cyan-400">Sequencer</h2>
+                        <button id="hh_randomizeSequenceHiHats" class="text-xs bg-gray-700 hover:bg-gray-600 px-2 py-1 rounded">🎲 HH</button>
+                        <button id="hh_randomizeSequenceAll" class="text-xs bg-gray-700 hover:bg-gray-600 px-2 py-1 rounded">🎲 All</button>
+                    </div>
+                    <div id="hh_patternName" class="text-sm text-gray-400 font-mono">PATTERN: INIT</div>
+                </div>
+
+                <div class="space-y-4">
+                     <!-- Velocity Lane -->
+                     <div id="hh_velocityGrid" class="hh-velocity-lane rounded-lg w-full"></div>
+                     
+                     <!-- Grid -->
+                     <div id="hh_sequencerGrid" class="overflow-x-auto pb-2"></div>
+
+                     <!-- Macros -->
+                     <div class="flex flex-wrap gap-2 pt-2">
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="offbeat">Offbeat</button>
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="every3rd">Every 3rd</button>
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="euclidean">Euclidean</button>
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="syncopate">Syncopate</button>
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="randomFill">Random Fill</button>
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="shiftL">&lt; Shift</button>
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="shiftR">Shift &gt;</button>
+                         <button class="hh-macro bg-gray-800 text-xs px-3 py-1 rounded border border-gray-700 hover:bg-gray-700" data-macro="flip">Flip</button>
+                         <button class="hh-macro bg-red-900/50 text-xs px-3 py-1 rounded border border-red-900 hover:bg-red-900" data-macro="clear">Clear</button>
+                     </div>
+                </div>
+            </div>
+
+            <!-- Mixer -->
+            <div class="glass rounded-xl p-6 overflow-x-auto">
+                <div class="flex justify-between mb-4">
+                     <h2 class="text-lg font-bold text-cyan-400">Mixer</h2>
+                     <div class="flex gap-2">
+                         <button id="hh_mixerResetBtn" class="text-xs bg-gray-700 px-2 py-1 rounded hover:bg-gray-600">Reset</button>
+                         <button id="hh_unloadSamplesBtn" class="text-xs bg-gray-700 px-2 py-1 rounded hover:bg-gray-600">Unload All</button>
+                     </div>
+                </div>
+                <div id="hh_mixerChannels" class="flex gap-4 min-w-max">
+                    <!-- Channels injected by JS -->
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="flex justify-between items-center bg-gray-900 p-4 rounded-xl border border-gray-800">
+                <button id="hh_newNameBtn" class="text-sm text-gray-400 hover:text-white">New Name</button>
+                <div id="hh_dragDropInline" class="hidden bg-gray-800 p-2 rounded text-xs text-center border border-dashed border-gray-600">
+                    Drag MIDI here
+                </div>
+                <button id="hh_exportBtn" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-lg font-bold shadow-lg">
+                    Export MIDI
+                </button>
+            </div>
+            
+            <!-- Drag Drop Modal -->
+            <div id="hh_dragDropModal" class="fixed inset-0 bg-black/80 hidden flex items-center justify-center z-50">
+                <div class="glass p-8 rounded-2xl text-center max-w-md w-full">
+                    <h3 class="text-xl font-bold text-white mb-4">MIDI Ready</h3>
+                    <div class="bg-gray-800 p-8 rounded-xl border-2 border-dashed border-gray-600 mb-6 cursor-grab active:cursor-grabbing" draggable="true" id="hh_modalDragTarget">
+                        <div class="text-4xl mb-2">🎹</div>
+                        <div class="text-sm text-gray-400">Drag this to your DAW</div>
+                    </div>
+                    <div class="flex gap-4">
+                        <button id="hh_modalDownloadBtn" class="flex-1 btn-primary text-white py-2 rounded-lg">Download File</button>
+                        <button id="hh_modalCloseBtn" class="flex-1 btn-secondary text-white py-2 rounded-lg">Close</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+        
+    </main>
+    
+    <!-- Tooltip -->
+    <div id="tooltip" class="tooltip"></div>
+    
+    <!-- Hidden download link -->
+    <a id="downloadLink"></a>
+    
+</div>
+
+<script type="module">
+'use strict';
+
+// ============================================================================
+// CONFIG
+// ============================================================================
+
+const CONFIG = {
+    GENRES: {
+        goa: {
+            bpmRange: [130, 150],
+            structures: [
+                ['Intro', 'Build-Up', 'Drop', 'Verse 1', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Outro'],
+                ['Intro', 'Verse 1', 'Chorus', 'Verse 2', 'Chorus', 'Bridge', 'Chorus', 'Outro']
+            ],
+            instruments: ['Acid Lead', '303 Bass', 'Tabla', 'Sitars', 'Pads', 'Arpeggios', 'Psychedelic FX'],
+            keys: ['E Minor', 'D Minor', 'A Minor', 'G Major']
+        },
+        fullon: {
+            bpmRange: [140, 148],
+            structures: [
+                ['Intro', 'Build-Up', 'Drop', 'Verse 1', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Outro'],
+                ['Intro', 'Verse 1', 'Pre-Chorus', 'Chorus', 'Verse 2', 'Pre-Chorus', 'Chorus', 'Bridge', 'Chorus', 'Outro']
+            ],
+            instruments: ['Power Lead', 'Rolling Bass', 'Kick', 'Claps', 'Hi-Hats', 'Riser FX', 'Synth Stabs'],
+            keys: ['C Major', 'D Major', 'E Minor', 'A Minor']
+        },
+        darkpsy: {
+            bpmRange: [150, 165],
+            structures: [
+                ['Intro', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Outro'],
+                ['Intro', 'Verse 1', 'Drop', 'Verse 2', 'Drop', 'Bridge', 'Drop', 'Outro']
+            ],
+            instruments: ['Dark Bass', 'Distorted Lead', 'Industrial Perc', 'Dark Pads', 'Screaming FX', 'Metallic Hits'],
+            keys: ['Phrygian E', 'F Minor', 'C Minor', 'D Phrygian']
+        },
+        forest: {
+            bpmRange: [145, 150],
+            structures: [
+                ['Intro', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Solo', 'Outro'],
+                ['Intro', 'Verse 1', 'Chorus', 'Breakdown', 'Verse 2', 'Chorus', 'Outro']
+            ],
+            instruments: ['Organic Bass', 'Tribal Perc', 'Forest FX', 'Nature Samples', 'Ethnic Flutes', 'Deep Pads'],
+            keys: ['A Minor', 'E Phrygian', 'D Minor', 'G Minor']
+        },
+        twilight: {
+            bpmRange: [145, 148],
+            structures: [
+                ['Intro', 'Build-Up', 'Drop', 'Verse 1', 'Build-Up', 'Drop', 'Breakdown', 'Drop', 'Outro'],
+                ['Intro', 'Verse 1', 'Drop', 'Bridge', 'Verse 2', 'Drop', 'Outro']
+            ],
+            instruments: ['Twilight Bass', 'Dark Lead', 'Groovy Perc', 'Atmosphere', 'Glitch FX', 'Sub Bass'],
+            keys: ['E Minor', 'D Minor', 'C Minor', 'A Minor']
+        },
+        hitech: {
+            bpmRange: [160, 200],
+            structures: [
+                ['Intro', 'Drop', 'Build-Up', 'Drop', 'Breakdown', 'Drop', 'Outro'],
+                ['Intro', 'Verse 1', 'Drop', 'Verse 2', 'Drop', 'Drop', 'Outro']
+            ],
+            instruments: ['Glitch Bass', 'Laser Lead', 'Chaotic Perc', 'Alien FX', 'Insane Risers', 'Digital Noise'],
+            keys: ['C Minor', 'E Phrygian', 'F Minor', 'D Minor']
+        },
+        suomi: {
+            bpmRange: [135, 150],
+            structures: [
+                ['Intro', 'Verse 1', 'Drop', 'Verse 2', 'Drop', 'Bridge', 'Drop', 'Outro'],
+                ['Intro', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Outro']
+            ],
+            instruments: ['Suomi Bass', 'Quirky Lead', 'Offbeat Perc', 'Weird FX', 'Bouncy Synth', 'Comic Samples'],
+            keys: ['C Major', 'G Major', 'D Major', 'A Major']
+        },
+        progpsy: {
+            bpmRange: [128, 138],
+            structures: [
+                ['Intro', 'Verse 1', 'Build-Up', 'Chorus', 'Verse 2', 'Build-Up', 'Chorus', 'Bridge', 'Chorus', 'Outro'],
+                ['Intro', 'Build-Up', 'Drop', 'Breakdown', 'Build-Up', 'Drop', 'Outro']
+            ],
+            instruments: ['Groovy Bass', 'Minimal Lead', 'Percussive Elements', 'Deep Pads', 'Atmospheric FX', 'Sub Bass'],
+            keys: ['A Minor', 'E Minor', 'D Minor', 'G Major']
+        }
+    },
+    
+    SECTION_DETAILS: {
+        'Intro': { gradient: 'from-blue-900 to-blue-700', energy: 2, bars: 8 },
+        'Verse 1': { gradient: 'from-purple-900 to-purple-700', energy: 4, bars: 16 },
+        'Verse 2': { gradient: 'from-purple-800 to-purple-600', energy: 5, bars: 16 },
+        'Pre-Chorus': { gradient: 'from-pink-900 to-pink-700', energy: 6, bars: 8 },
+        'Chorus': { gradient: 'from-cyan-900 to-cyan-600', energy: 8, bars: 16 },
+        'Hook': { gradient: 'from-teal-900 to-teal-600', energy: 7, bars: 8 },
+        'Drop': { gradient: 'from-red-900 to-orange-700', energy: 10, bars: 16 },
+        'Bridge': { gradient: 'from-indigo-900 to-indigo-700', energy: 5, bars: 8 },
+        'Breakdown': { gradient: 'from-gray-800 to-gray-600', energy: 3, bars: 8 },
+        'Build-Up': { gradient: 'from-yellow-900 to-orange-700', energy: 7, bars: 8 },
+        'Solo': { gradient: 'from-fuchsia-900 to-fuchsia-600', energy: 8, bars: 16 },
+        'Outro': { gradient: 'from-blue-800 to-gray-900', energy: 2, bars: 8 },
+        'default': { gradient: 'from-gray-700 to-gray-600', energy: 5, bars: 8 }
+    },
+    
+    PRODUCTION_TIPS: [
+        'Nutze Sidechain-Kompression für pumpenden Groove',
+        'Verwende Risers und Downlifters für Build-Ups',
+        'Automatisiere Filter-Cutoffs für mehr Dynamik',
+        'Layere mehrere Synths für dickeren Sound',
+        'Füge Reverb-Automation in Drops hinzu',
+        'Nutze Delay-Throws am Ende von Phrasen',
+        'Panne Percussion-Elemente für breiteren Stereo-Effekt',
+        'Verwende White Noise für mehr Energie',
+        'Automatisiere Reverb-Send für Raum-Wechsel',
+        'Nutze Distortion/Saturation auf Bass für Wärme',
+        'Füge Ghost-Notes auf Hi-Hats hinzu',
+        'Verwende Pitch-Bends für psychedelische Leads',
+        'Nutze LFOs für modulierte Texturen',
+        'Füge Claps auf 2 & 4 für Groove',
+        'Verwende Gate-Effekte für rhythmische Pads'
+    ],
+    
+    KEY_MAPPINGS: {
+        'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3,
+        'E': 4, 'F': 5, 'F#': 6, 'Gb': 6, 'G': 7, 'G#': 8,
+        'Ab': 8, 'A': 9, 'A#': 10, 'Bb': 10, 'B': 11
+    },
+    
+    SCALES: {
+        'Major': [0, 2, 4, 5, 7, 9, 11],
+        'Minor': [0, 2, 3, 5, 7, 8, 10],
+        'Phrygian': [0, 1, 3, 5, 7, 8, 10]
+    },
+    
+    ROMAN_NUMERALS: {
+        'Major': ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°'],
+        'Minor': ['i', 'ii°', 'III', 'iv', 'v', 'VI', 'VII'],
+        'Phrygian': ['i', 'II', 'III', 'iv', 'v°', 'VI', 'vii']
+    }
+};
+
+// ============================================================================
+// APP STATE
+// ============================================================================
+
+const AppState = {
+    arrangement: [],
+    genre: 'goa',
+    key: 'E Minor',
+    bpm: 140,
+    activeSectionIndex: -1
+};
+
+// ============================================================================
+// MUSIC THEORY UTILITIES
+// ============================================================================
+
+const MusicTheory = {
+    getMidiNote(name, octave = 4) {
+        const base = CONFIG.KEY_MAPPINGS[name];
+        if (base === undefined) return 60; // Default to C4
+        return 12 * (octave + 1) + base;
+    },
+    
+    getKeyData(keyString) {
+        const parts = keyString.split(' ');
+        if (parts[0] === 'Phrygian' || parts[0] === 'Lydian' || parts[0] === 'Dorian') {
+            return { root: parts[1] || 'E', scaleType: parts[0] };
+        }
+        return { root: parts[0] || 'C', scaleType: parts[1] || 'Major' };
+    },
+    
+    getChordNotes(rootNoteName, scaleType, roman) {
+        const scale = CONFIG.SCALES[scaleType] || CONFIG.SCALES.Major;
+        const numerals = CONFIG.ROMAN_NUMERALS[scaleType] || CONFIG.ROMAN_NUMERALS.Major;
+        
+        const degree = numerals.indexOf(roman);
+        if (degree === -1) return [60, 64, 67]; // Default C major triad
+        
+        const rootMidi = this.getMidiNote(rootNoteName, 4);
+        const chordRoot = rootMidi + scale[degree];
+        const third = chordRoot + scale[(degree + 2) % scale.length];
+        const fifth = chordRoot + scale[(degree + 4) % scale.length];
+        
+        return [chordRoot, third, fifth];
+    },
+    
+    toAbcNote(noteName) {
+        if (noteName.includes('#')) return '^' + noteName[0];
+        if (noteName.includes('b')) return '_' + noteName[0];
+        return noteName;
+    }
+};
+
+// ============================================================================
+// ARRANGER LOGIC
+// ============================================================================
+
+const Arranger = {
+    generateArrangement() {
+        const genre = document.getElementById('genreSelect').value;
+        const mood = document.getElementById('moodSelect').value;
+        const length = parseInt(document.getElementById('lengthSlider').value);
+        
+        const genreConfig = CONFIG.GENRES[genre];
+        
+        let bpm = Math.floor(Math.random() * (genreConfig.bpmRange[1] - genreConfig.bpmRange[0] + 1)) + genreConfig.bpmRange[0];
+        if (mood === 'chill' || mood === 'sad') bpm -= 5;
+        if (mood === 'energetic') bpm += 5;
+        bpm = Math.max(60, Math.min(250, bpm));
+        
+        let key;
+        if (mood === 'sad') {
+            const minorKeys = genreConfig.keys.filter(k => k.includes('Minor') || k.includes('Phrygian'));
+            key = minorKeys[Math.floor(Math.random() * minorKeys.length)] || genreConfig.keys[0];
+        } else if (mood === 'happy') {
+            const majorKeys = genreConfig.keys.filter(k => k.includes('Major'));
+            key = majorKeys[Math.floor(Math.random() * majorKeys.length)] || genreConfig.keys[0];
+        } else {
+            key = genreConfig.keys[Math.floor(Math.random() * genreConfig.keys.length)];
+        }
+        
+        const structures = genreConfig.structures;
+        let structure = structures[Math.floor(Math.random() * structures.length)];
+        
+        const lengthMultiplier = length / 8; // 8 is baseline
+        if (lengthMultiplier < 1) {
+            const targetLength = Math.ceil(structure.length * lengthMultiplier);
+            structure = structure.slice(0, targetLength);
+            if (!structure.includes('Outro')) structure.push('Outro');
+        } else if (lengthMultiplier > 1) {
+            const middle = structure.slice(2, -2);
+            const times = Math.floor(lengthMultiplier);
+            const newStructure = [structure[0], structure[1]];
+            for (let i = 0; i < times; i++) {
+                newStructure.push(...middle);
+            }
+            newStructure.push(...structure.slice(-2));
+            structure = newStructure;
+        }
+        
+        const arrangement = structure.map((name, idx) => {
+            const details = CONFIG.SECTION_DETAILS[name] || CONFIG.SECTION_DETAILS.default;
+            const chords = this.generateChordProgression(key, details.energy);
+            const instruments = this.pickInstruments(genreConfig.instruments, details.energy);
+            const tip = CONFIG.PRODUCTION_TIPS[Math.floor(Math.random() * CONFIG.PRODUCTION_TIPS.length)];
+            
+            return {
+                id: `section-${idx}`,
+                name,
+                color: details.gradient,
+                bars: details.bars,
+                energy: details.energy,
+                chords,
+                instruments,
+                tip
+            };
+        });
+        
+        AppState.arrangement = arrangement;
+        AppState.genre = genre;
+        AppState.key = key;
+        AppState.bpm = bpm;
+        AppState.activeSectionIndex = -1;
+        
+        this.renderArrangement();
+    },
+    
+    generateChordProgression(key, energy) {
+        const keyData = MusicTheory.getKeyData(key);
+        const numerals = CONFIG.ROMAN_NUMERALS[keyData.scaleType] || CONFIG.ROMAN_NUMERALS.Major;
+        
+        const length = 4;
+        const progression = [];
+        
+        if (energy <= 2 || energy >= 9) {
+            progression.push(numerals[0]);
+        } else {
+            progression.push(numerals[Math.floor(Math.random() * numerals.length)]);
+        }
+        
+        for (let i = progression.length; i < length; i++) {
+            progression.push(numerals[Math.floor(Math.random() * numerals.length)]);
+        }
+        
+        return progression;
+    },
+    
+    pickInstruments(all, energy) {
+        const count = Math.max(2, Math.ceil(energy / 2) + 1);
+        const shuffled = [...all].sort(() => Math.random() - 0.5);
+        return shuffled.slice(0, count);
+    },
+    
+    calcTotalDurationSeconds() {
+        const totalBars = AppState.arrangement.reduce((sum, s) => sum + s.bars, 0);
+        return (totalBars * 4 / AppState.bpm) * 60;
+    },
+    
+    formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+    },
+    
+    renderArrangement() {
+        document.getElementById('summaryPanel').classList.remove('hidden');
+        document.getElementById('timelinePanel').classList.remove('hidden');
+        document.getElementById('detailsPanel').classList.remove('hidden');
+        document.getElementById('abcPanel').classList.remove('hidden');
+        
+        const duration = this.calcTotalDurationSeconds();
+        document.getElementById('totalDuration').textContent = this.formatTime(duration);
+        document.getElementById('keySignature').textContent = AppState.key;
+        document.getElementById('bpmDisplay').textContent = AppState.bpm;
+        
+        const timeline = document.getElementById('timeline');
+        timeline.innerHTML = '';
+        
+        AppState.arrangement.forEach((section, idx) => {
+            const card = document.createElement('div');
+            card.className = `section-card min-w-[250px] bg-gradient-to-br ${section.color} rounded-xl p-4 border border-gray-700`;
+            card.dataset.index = idx;
+            card.draggable = true;
+            
+            const energyPercent = (section.energy / 10) * 100;
+            
+            card.innerHTML = `
+                <h3 class="font-bold text-white text-lg mb-2">${section.name}</h3>
+                <div class="space-y-2 text-sm">
+                    <div class="flex justify-between text-gray-200">
+                        <span>Takte:</span>
+                        <span class="font-semibold">${section.bars}</span>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-gray-200 mb-1">
+                            <span>Energy:</span>
+                            <span class="font-semibold">${section.energy}/10</span>
+                        </div>
+                        <div class="w-full bg-gray-800 rounded-full h-1">
+                            <div class="energy-bar h-1 rounded-full" style="width: ${energyPercent}%; clip-path: inset(0 ${100-energyPercent}% 0 0);"></div>
+                        </div>
+                    </div>
+                    <div class="text-gray-200">
+                        <div class="font-medium mb-1">Instrumente:</div>
+                        <div class="text-xs opacity-80">${section.instruments.slice(0, 3).join(', ')}</div>
+                    </div>
+                </div>
+            `;
+            
+            card.addEventListener('click', () => {
+                AppState.activeSectionIndex = idx;
+                this.renderDetails();
+                
+                document.querySelectorAll('.section-card').forEach(c => {
+                    c.classList.remove('active', 'glow-blue');
+                });
+                card.classList.add('active', 'glow-blue');
+            });
+            
+            card.addEventListener('dragstart', (e) => {
+                const midiUri = MidiExport.getSectionMidiDataUri(section, AppState.bpm, AppState.key);
+                e.dataTransfer.setData('DownloadURL', `audio/midi:${section.name}.mid:${midiUri}`);
+            });
+            
+            timeline.appendChild(card);
+        });
+        
+        document.getElementById('abcOutput').textContent = AbcEngine.fromArrangement();
+    },
+    
+    renderDetails() {
+        const idx = AppState.activeSectionIndex;
+        if (idx < 0 || idx >= AppState.arrangement.length) {
+            document.getElementById('detailsContent').innerHTML = '<div class="text-gray-400 text-center py-8">Wähle eine Section aus der Timeline</div>';
+            return;
+        }
+        
+        const section = AppState.arrangement[idx];
+        
+        const html = `
+            <div class="space-y-6">
+                <div>
+                    <h3 class="text-2xl font-bold text-white mb-2">${section.name}</h3>
+                    <div class="flex gap-4 text-sm text-gray-300">
+                        <span>🎵 ${section.bars} Takte</span>
+                        <span>⚡ Energy ${section.energy}/10</span>
+                    </div>
+                </div>
+                
+                <div>
+                    <h4 class="font-semibold text-cyan-400 mb-2">Instrumentation</h4>
+                    <div class="flex flex-wrap gap-2">
+                        ${section.instruments.map(inst => `
+                            <span class="bg-gray-800 border border-gray-700 px-3 py-1 rounded-lg text-sm">${inst}</span>
+                        `).join('')}
+                    </div>
+                </div>
+                
+                <div>
+                    <h4 class="font-semibold text-cyan-400 mb-2">Akkord-Progression</h4>
+                    <div class="flex flex-wrap gap-2">
+                        ${section.chords.map(chord => `
+                            <span class="chord-badge">${chord}</span>
+                        `).join('')}
+                    </div>
+                </div>
+                
+                <div>
+                    <h4 class="font-semibold text-cyan-400 mb-2">Production Tip</h4>
+                    <div class="bg-gray-900/50 border border-gray-700 rounded-lg p-3 text-sm text-gray-300">
+                        💡 ${section.tip}
+                    </div>
+                </div>
+                
+                <div>
+                    <button id="downloadSectionMidi" class="btn-primary text-white font-medium py-2.5 px-6 rounded-lg w-full">
+                        💾 Section MIDI Download
+                    </button>
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('detailsContent').innerHTML = html;
+        
+        document.getElementById('downloadSectionMidi').addEventListener('click', () => {
+            MidiExport.downloadSectionMidi(section, AppState.bpm, AppState.key, `${section.name}.mid`);
+        });
+    }
+};
+
+// ============================================================================
+// ABC ENGINE
+// ============================================================================
+
+const AbcEngine = {
+    fromArrangement() {
+        if (AppState.arrangement.length === 0) {
+            return 'Noch kein Arrangement generiert...';
+        }
+        
+        const keyData = MusicTheory.getKeyData(AppState.key);
+        const abcKey = keyData.scaleType === 'Minor' ? `${keyData.root}m` : keyData.root;
+        
+        let abc = `X:1\nT:AI Arrangement - ${AppState.genre}\nM:4/4\nL:1/4\nQ:1/4=${AppState.bpm}\nK:${abcKey}\n\n`;
+        
+        AppState.arrangement.forEach(section => {
+            abc += `% ${section.name} (${section.bars} bars)\n`;
+            
+            const barsPerChord = section.bars / section.chords.length;
+            const beatsPerChord = barsPerChord * 4;
+            
+            section.chords.forEach(roman => {
+                const notes = MusicTheory.getChordNotes(keyData.root, keyData.scaleType, roman);
+                const abcNotes = notes.map(n => {
+                    const octave = Math.floor(n / 12) - 1;
+                    const pitch = n % 12;
+                    const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                    let name = noteNames[pitch];
+                    name = MusicTheory.toAbcNote(name);
+                    
+                    if (octave < 4) name = name.toUpperCase();
+                    else name = name.toLowerCase();
+                    
+                    const octaveMarks = octave > 4 ? "'".repeat(octave - 4) : octave < 4 ? ",".repeat(4 - octave) : "";
+                    return name + octaveMarks;
+                });
+                
+                abc += `"${roman}" [${abcNotes.join('')}]${beatsPerChord} | `;
+            });
+            
+            abc += '\n\n';
+        });
+        
+        return abc;
+    },
+    
+    parse(abcText) {
+        const lines = abcText.split('\n');
+        let bpm = 120;
+        let baseLength = 0.25; // 1/4 note
+        const notes = [];
+        let currentBeat = 0;
+        
+        for (const line of lines) {
+            if (line.startsWith('Q:')) {
+                const match = line.match(/=(\d+)/);
+                if (match) bpm = parseInt(match[1]);
+            }
+            if (line.startsWith('L:')) {
+                const match = line.match(/(\d+)\/(\d+)/);
+                if (match) baseLength = parseInt(match[1]) / parseInt(match[2]);
+            }
+        }
+        
+        const noteRegex = /([_\^=]?[A-Ga-gz])([',]*)(\d+(?:\/\d+)?|\/\d+|\/)?/g;
+        
+        for (const line of lines) {
+            if (line.startsWith('%') || line.startsWith('X:') || line.startsWith('T:') || 
+                line.startsWith('M:') || line.startsWith('L:') || line.startsWith('Q:') || 
+                line.startsWith('K:') || line.trim() === '') {
+                continue;
+            }
+            
+            let match;
+            while ((match = noteRegex.exec(line)) !== null) {
+                const [, note, octaveMarks, durationStr] = match;
+                
+                if (note.toLowerCase() === 'z') {
+                    let duration = baseLength;
+                    if (durationStr) {
+                        if (durationStr === '/') duration = baseLength / 2;
+                        else if (durationStr.startsWith('/')) duration = baseLength / parseInt(durationStr.slice(1));
+                        else if (durationStr.includes('/')) {
+                            const [num, den] = durationStr.split('/');
+                            duration = baseLength * parseInt(num) / parseInt(den);
+                        } else {
+                            duration = baseLength * parseInt(durationStr);
+                        }
+                    }
+                    currentBeat += duration * 4;
+                    continue;
+                }
+                
+                let noteName = note.replace(/[_\^=]/g, '');
+                if (note.startsWith('^')) noteName += '#';
+                if (note.startsWith('_')) noteName += 'b';
+                
+                let octave = noteName === noteName.toLowerCase() ? 5 : 4;
+                octave += octaveMarks.split("'").length - 1;
+                octave -= octaveMarks.split(',').length - 1;
+                
+                let duration = baseLength;
+                if (durationStr) {
+                    if (durationStr === '/') duration = baseLength / 2;
+                    else if (durationStr.startsWith('/')) duration = baseLength / parseInt(durationStr.slice(1));
+                    else if (durationStr.includes('/')) {
+                        const [num, den] = durationStr.split('/');
+                        duration = baseLength * parseInt(num) / parseInt(den);
+                    } else {
+                        duration = baseLength * parseInt(durationStr);
+                    }
+                }
+                
+                const midiNote = MusicTheory.getMidiNote(noteName.toUpperCase().replace('#', '#').replace('b', 'b'), octave);
+                const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
+                
+                notes.push({
+                    note: Tone.Frequency(freq, 'hz').toNote(),
+                    start: currentBeat,
+                    duration: duration * 4 // in beats
+                });
+                
+                currentBeat += duration * 4;
+            }
+        }
+        
+        return { notes, bpm };
+    }
+};
+
+// ============================================================================
+// MIDI EXPORT
+// ============================================================================
+
+const MidiExport = {
+    buildTrack(sections, bpm, key) {
+        const track = new MidiWriter.Track();
+        track.setTempo(bpm);
+        
+        const keyData = MusicTheory.getKeyData(key);
+        
+        sections.forEach(section => {
+            const barsPerChord = section.bars / section.chords.length;
+            const ticksPerChord = Math.floor(barsPerChord * 4 * 128);
+            
+            section.chords.forEach(roman => {
+                const notes = MusicTheory.getChordNotes(keyData.root, keyData.scaleType, roman);
+                const noteEvent = new MidiWriter.NoteEvent({
+                    pitch: notes,
+                    duration: `T${ticksPerChord}`
+                });
+                track.addEvent(noteEvent);
+            });
+        });
+        
+        return track;
+    },
+    
+    getMidiDataUri(sections, bpm, key) {
+        const track = this.buildTrack(sections, bpm, key);
+        const writer = new MidiWriter.Writer([track]);
+        return writer.dataUri();
+    },
+    
+    getSectionMidiDataUri(section, bpm, key) {
+        return this.getMidiDataUri([section], bpm, key);
+    },
+    
+    downloadMidi(sections, bpm, key, filename) {
+        const track = this.buildTrack(sections, bpm, key);
+        const writer = new MidiWriter.Writer([track]);
+        const dataUri = writer.dataUri();
+        
+        const base64 = dataUri.split(',')[1];
+        const binary = atob(base64);
+        const array = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            array[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([array], { type: 'audio/midi' });
+        
+        const url = URL.createObjectURL(blob);
+        const a = document.getElementById('downloadLink');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+    },
+    
+    downloadSectionMidi(section, bpm, key, filename) {
+        this.downloadMidi([section], bpm, key, filename);
+    },
+    
+    abcToMidi(abcText, filename) {
+        const { notes, bpm } = AbcEngine.parse(abcText);
+        
+        const track = new MidiWriter.Track();
+        track.setTempo(bpm);
+        
+        let lastTime = 0;
+        notes.forEach(n => {
+            const wait = Math.floor((n.start - lastTime) * 128);
+            if (wait > 0) {
+                track.addEvent(new MidiWriter.NoteEvent({
+                    pitch: ['C4'],
+                    duration: `T${wait}`,
+                    velocity: 0
+                }));
+            }
+            
+            const freq = Tone.Frequency(n.note).toFrequency();
+            const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+            
+            track.addEvent(new MidiWriter.NoteEvent({
+                pitch: [midi],
+                duration: `T${Math.floor(n.duration * 128)}`
+            }));
+            
+            lastTime = n.start + n.duration;
+        });
+        
+        const writer = new MidiWriter.Writer([track]);
+        const dataUri = writer.dataUri();
+        
+        const base64 = dataUri.split(',')[1];
+        const binary = atob(base64);
+        const array = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            array[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([array], { type: 'audio/midi' });
+        
+        const url = URL.createObjectURL(blob);
+        const a = document.getElementById('downloadLink');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+};
+
+// ============================================================================
+// AUDIO PLAYBACK
+// ============================================================================
+
+const AudioPlayer = {
+    synth: null,
+    isPlaying: false,
+    
+    init() {
+        this.synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: {
+                attack: 0.02,
+                decay: 0.1,
+                sustain: 0.3,
+                release: 1
+            }
+        }).toDestination();
+    },
+    
+    async playAbc(abcText, bpmOverride = null) {
+        await Tone.start();
+        
+        const { notes, bpm } = AbcEngine.parse(abcText);
+        const finalBpm = bpmOverride || bpm;
+        
+        Tone.Transport.stop();
+        Tone.Transport.cancel();
+        Tone.Transport.bpm.value = finalBpm;
+        
+        const beatDuration = 60 / finalBpm;
+        
+        notes.forEach(n => {
+            const time = n.start * beatDuration;
+            const duration = n.duration * beatDuration;
+            
+            Tone.Transport.schedule((t) => {
+                this.synth.triggerAttackRelease(n.note, duration, t);
+            }, time);
+        });
+        
+        Tone.Transport.start();
+        this.isPlaying = true;
+        
+        const totalDuration = notes.length > 0 ? 
+            (notes[notes.length - 1].start + notes[notes.length - 1].duration) * beatDuration : 0;
+        
+        setTimeout(() => {
+            this.stop();
+        }, totalDuration * 1000 + 1000);
+    },
+    
+    stop() {
+        Tone.Transport.stop();
+        Tone.Transport.cancel();
+        this.isPlaying = false;
+    }
+};
+
+// ============================================================================
+// UI INTERACTIONS
+// ============================================================================
+
+const UI = {
+    init() {
+        document.getElementById('viewArranger').addEventListener('click', () => {
+            this.switchView('arranger');
+        });
+        
+        document.getElementById('viewEditor').addEventListener('click', () => {
+            this.switchView('editor');
+        });
+
+        document.getElementById('viewHiHat').addEventListener('click', () => {
+            this.switchView('hiHat');
+            if (!HiHatApp.initialized) HiHatApp.init();
+        });
+        
+        document.getElementById('lengthSlider').addEventListener('input', (e) => {
+            document.getElementById('lengthValue').textContent = `${e.target.value} Min`;
+        });
+        
+        document.getElementById('generateBtn').addEventListener('click', () => {
+            Arranger.generateArrangement();
+        });
+        
+        document.getElementById('toggleSummary').addEventListener('click', () => {
+            const content = document.getElementById('summaryContent');
+            const icon = document.getElementById('toggleSummary').querySelector('svg');
+            content.classList.toggle('hidden');
+            icon.style.transform = content.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(180deg)';
+        });
+        
+        document.getElementById('exportTextBtn').addEventListener('click', () => {
+            this.exportText();
+        });
+        
+        document.getElementById('exportFullMidiBtn').addEventListener('click', () => {
+            MidiExport.downloadMidi(AppState.arrangement, AppState.bpm, AppState.key, 'arrangement.mid');
+        });
+        
+        document.getElementById('exportFullMidiBtn').addEventListener('dragstart', (e) => {
+            const uri = MidiExport.getMidiDataUri(AppState.arrangement, AppState.bpm, AppState.key);
+            e.dataTransfer.setData('DownloadURL', `audio/midi:arrangement.mid:${uri}`);
+        });
+        
+        document.getElementById('copyBtn').addEventListener('click', () => {
+            const text = document.getElementById('abcEditor').value;
+            navigator.clipboard.writeText(text);
+            this.showTooltip('Kopiert!', document.getElementById('copyBtn'));
+        });
+        
+        document.getElementById('pasteBtn').addEventListener('click', async () => {
+            const text = await navigator.clipboard.readText();
+            document.getElementById('abcEditor').value = text;
+        });
+        
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            document.getElementById('abcEditor').value = '';
+        });
+        
+        document.getElementById('exampleSelect').addEventListener('change', (e) => {
+            const examples = {
+                mary: `X:1\nT:Mary Had a Little Lamb\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\nE D C D | E E E2 | D D D2 | E G G2 |\nE D C D | E E E E | D D E D | C4 |`,
+                twinkle: `X:1\nT:Twinkle Twinkle Little Star\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\nC C G G | A A G2 | F F E E | D D C2 |\nG G F F | E E D2 | G G F F | E E D2 |\nC C G G | A A G2 | F F E E | D D C2 |`,
+                happy: `X:1\nT:Happy Birthday\nM:3/4\nL:1/4\nQ:1/4=120\nK:C\nG/2 G/2 | A G c | B2 G/2 G/2 | A G d | c2 G/2 G/2 |\ng e c | B A F/2 F/2 | e c d | c2 |`,
+                ode: `X:1\nT:Ode an die Freude\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\nE E F G | G F E D | C C D E | E D D2 |\nE E F G | G F E D | C C D E | D C C2 |`
+            };
+            
+            if (e.target.value && examples[e.target.value]) {
+                document.getElementById('abcEditor').value = examples[e.target.value];
+            }
+            e.target.value = '';
+        });
+        
+        document.getElementById('randomBtn').addEventListener('click', () => {
+            this.generateRandomAbc();
+        });
+        
+        document.getElementById('playBtn').addEventListener('click', () => {
+            const abc = document.getElementById('abcEditor').value;
+            const tempo = parseInt(document.getElementById('tempoSlider').value);
+            AudioPlayer.playAbc(abc, tempo);
+        });
+        
+        document.getElementById('stopBtn').addEventListener('click', () => {
+            AudioPlayer.stop();
+        });
+        
+        document.getElementById('tempoSlider').addEventListener('input', (e) => {
+            document.getElementById('tempoValue').textContent = e.target.value;
+            if (AudioPlayer.isPlaying) {
+                Tone.Transport.bpm.rampTo(parseInt(e.target.value), 0.5);
+            }
+        });
+        
+        document.getElementById('downloadMidiBtn').addEventListener('click', () => {
+            const abc = document.getElementById('abcEditor').value;
+            MidiExport.abcToMidi(abc, 'abc-export.mid');
+        });
+    },
+    
+    switchView(view) {
+        const views = ['arranger', 'editor', 'hiHat'];
+        
+        views.forEach(v => {
+            const el = document.getElementById(v + 'View');
+            const btn = document.getElementById('view' + v.charAt(0).toUpperCase() + v.slice(1));
+            if (!el || !btn) return;
+            
+            if (v === view) {
+                el.classList.remove('hidden');
+                btn.classList.add('btn-primary');
+                btn.classList.remove('text-gray-400', 'hover:text-white');
+            } else {
+                el.classList.add('hidden');
+                btn.classList.remove('btn-primary');
+                btn.classList.add('text-gray-400', 'hover:text-white');
+            }
+        });
+    },
+    
+    exportText() {
+        if (AppState.arrangement.length === 0) return;
+        
+        let text = `ARRANGEMENT\n`;
+        text += `Genre: ${AppState.genre}\n`;
+        text += `BPM: ${AppState.bpm}\n`;
+        text += `Key: ${AppState.key}\n`;
+        text += `Duration: ${Arranger.formatTime(Arranger.calcTotalDurationSeconds())}\n\n`;
+        text += `SECTIONS:\n`;
+        
+        AppState.arrangement.forEach((section, idx) => {
+            text += `\n${idx + 1}. ${section.name}\n`;
+            text += `   Bars: ${section.bars}\n`;
+            text += `   Energy: ${section.energy}/10\n`;
+            text += `   Chords: ${section.chords.join(' - ')}\n`;
+            text += `   Instruments: ${section.instruments.join(', ')}\n`;
+            text += `   Tip: ${section.tip}\n`;
+        });
+        
+        navigator.clipboard.writeText(text);
+        this.showTooltip('Text kopiert!', document.getElementById('exportTextBtn'));
+    },
+    
+    generateRandomAbc() {
+        const notes = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+        const durations = ['', '2', '3', '4', '/2'];
+        
+        let abc = `X:1\nT:Random Melody\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\n`;
+        
+        for (let bar = 0; bar < 4; bar++) {
+            for (let beat = 0; beat < 4; beat++) {
+                const note = notes[Math.floor(Math.random() * notes.length)];
+                const duration = Math.random() > 0.7 ? durations[Math.floor(Math.random() * durations.length)] : '';
+                abc += note + duration + ' ';
+            }
+            abc += '| ';
+            if ((bar + 1) % 2 === 0) abc += '\n';
+        }
+        
+        document.getElementById('abcEditor').value = abc;
+    },
+    
+    showTooltip(message, element) {
+        const tooltip = document.getElementById('tooltip');
+        tooltip.textContent = message;
+        tooltip.classList.add('show');
+        
+        const rect = element.getBoundingClientRect();
+        tooltip.style.left = `${rect.left + rect.width / 2}px`;
+        tooltip.style.top = `${rect.bottom + 10}px`;
+        tooltip.style.transform = 'translateX(-50%)';
+        
+        setTimeout(() => {
+            tooltip.classList.remove('show');
+        }, 2000);
+    }
+};
+
+// ============================================================================
+// HI-HAT GENERATOR
+// ============================================================================
+
+const HiHatApp = {
+    initialized: false,
+    isPlaying: false,
+    bpm: 120,
+    currentStep: 0,
+    stepCount: 16,
+    tripletMode: false,
+    lookahead: 25.0,
+    scheduleAheadTime: 0.1,
+    nextNoteTime: 0.0,
+    timerID: null,
+    
+    // State
+    grid: [],
+    undoStack: [],
+    redoStack: [],
+    
+    instruments: ['CH', 'OH', 'PDH', 'TAMB', 'SHKR', 'CBS', 'MRC'],
+    midiMap: { 'CH': 42, 'OH': 46, 'PDH': 44, 'TAMB': 54, 'SHKR': 69, 'CBS': 69, 'MRC': 70 }, 
+    
+    channels: [
+        { id: 'CH', name: 'Closed Hat', vol: -10, pan: 0, tune: 0, mute: false, solo: false, player: null },
+        { id: 'OH', name: 'Open Hat', vol: -10, pan: 0, tune: 0, mute: false, solo: false, player: null },
+        { id: 'PDH', name: 'Pedal Hat', vol: -10, pan: 0, tune: 0, mute: false, solo: false, player: null },
+        { id: 'TAMB', name: 'Tambourine', vol: -10, pan: 0, tune: 0, mute: false, solo: false, player: null },
+        { id: 'SHKR', name: 'Shaker', vol: -10, pan: 0, tune: 0, mute: false, solo: false, player: null },
+        { id: 'CBS', name: 'Cabasa', vol: -10, pan: 0, tune: 0, mute: false, solo: false, player: null },
+        { id: 'MRC', name: 'Maracas', vol: -10, pan: 0, tune: 0, mute: false, solo: false, player: null }
+    ],
+
+    init() {
+        if (this.initialized) return;
+        
+        this.setupAudio();
+        this.setupEvents();
+        this.resetGrid();
+        this.renderGrid();
+        this.renderMixer();
+        this.renderVelocity();
+        
+        this.initialized = true;
+        console.log('HiHat App Initialized');
+    },
+
+    setupAudio() {
+        this.channels.forEach(ch => {
+            if (['CH', 'OH', 'PDH'].includes(ch.id)) {
+                ch.synth = new Tone.MetalSynth({
+                    envelope: { attack: 0.001, decay: 0.1, release: 0.01 },
+                    harmonicity: 5.1,
+                    modulationIndex: 32,
+                    resonance: 4000,
+                    octaves: 1.5
+                }).toDestination();
+                ch.synth.volume.value = ch.vol;
+            } else {
+                ch.synth = new Tone.NoiseSynth({
+                    envelope: { attack: 0.001, decay: 0.1, sustain: 0 }
+                }).toDestination();
+                ch.synth.volume.value = ch.vol;
+            }
+            
+            ch.player = new Tone.Player().toDestination();
+        });
+    },
+
+    setupEvents() {
+        document.getElementById('hh_playBtn').addEventListener('click', () => this.togglePlay());
+        document.getElementById('hh_undoBtn').addEventListener('click', () => this.undo());
+        document.getElementById('hh_redoBtn').addEventListener('click', () => this.redo());
+        
+        document.getElementById('hh_bpm').addEventListener('input', (e) => {
+            this.bpm = parseInt(e.target.value);
+            document.getElementById('hh_bpmValue').textContent = this.bpm;
+        });
+        document.getElementById('hh_steps').addEventListener('input', (e) => {
+            this.stepCount = parseInt(e.target.value);
+            document.getElementById('hh_stepsValue').textContent = this.stepCount;
+            this.resizeGrid();
+        });
+        document.getElementById('hh_tripletMode').addEventListener('change', (e) => {
+            this.tripletMode = e.target.checked;
+        });
+        
+        document.getElementById('hh_randomizeHiHats').addEventListener('click', () => this.randomize('hh'));
+        document.getElementById('hh_randomizeAllDrums').addEventListener('click', () => this.randomize('all'));
+        document.getElementById('hh_randomizeSequenceHiHats').addEventListener('click', () => this.randomizeSequence('hh'));
+        document.getElementById('hh_randomizeSequenceAll').addEventListener('click', () => this.randomizeSequence('all'));
+        
+        document.getElementById('hh_exportBtn').addEventListener('click', () => this.exportMidi());
+        document.getElementById('hh_modalCloseBtn').addEventListener('click', () => {
+            document.getElementById('hh_dragDropModal').classList.add('hidden');
+        });
+        
+        document.getElementById('hh_mixerResetBtn').addEventListener('click', () => this.resetMixer());
+        document.getElementById('hh_unloadSamplesBtn').addEventListener('click', () => {
+             // This would unload samples if players were used
+             console.log("Clearing samples/resetting mix");
+             this.resetMixer();
+        });
+        
+        document.querySelectorAll('.hh-macro').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                this.applyMacro(e.target.dataset.macro);
+            });
+        });
+        
+        document.getElementById('hh_sequencerGrid').addEventListener('click', (e) => {
+            if (e.target.classList.contains('hh-step')) {
+                const step = parseInt(e.target.dataset.step);
+                const inst = e.target.dataset.inst;
+                this.toggleNote(step, inst);
+            }
+        });
+    },
+
+    saveState() {
+        // Deep copy grid
+        const gridCopy = JSON.parse(JSON.stringify(this.grid));
+        this.undoStack.push(gridCopy);
+        if (this.undoStack.length > 20) this.undoStack.shift();
+        this.redoStack = [];
+    },
+
+    undo() {
+        if (this.undoStack.length === 0) return;
+        const current = JSON.parse(JSON.stringify(this.grid));
+        this.redoStack.push(current);
+        this.grid = this.undoStack.pop();
+        this.renderGrid();
+        this.renderVelocity();
+    },
+
+    redo() {
+        if (this.redoStack.length === 0) return;
+        const current = JSON.parse(JSON.stringify(this.grid));
+        this.undoStack.push(current);
+        this.grid = this.redoStack.pop();
+        this.renderGrid();
+        this.renderVelocity();
+    },
+
+    resetGrid() {
+        this.grid = [];
+        for (let i = 0; i < 64; i++) {
+            this.grid.push({
+                notes: {}, 
+                velocity: 100,
+                accent: false,
+                ghost: false
+            });
+        }
+    },
+
+    resizeGrid() {
+        this.renderGrid();
+        this.renderVelocity();
+    },
+
+    applyMacro(type) {
+        this.saveState();
+        
+        for (let i = 0; i < this.stepCount; i++) {
+            if (type === 'clear') {
+                this.grid[i].notes = {};
+            } else if (type === 'offbeat') {
+                if ((i - 2) % 4 === 0) {
+                    this.grid[i].notes['OH'] = true;
+                    delete this.grid[i].notes['CH'];
+                } else {
+                    delete this.grid[i].notes['OH'];
+                    if (i % 2 === 0) this.grid[i].notes['CH'] = true; 
+                }
+            } else if (type === 'randomFill') {
+                if (Math.random() > 0.7) this.grid[i].notes['CH'] = true;
+            } else if (type === 'flip') {
+                const hasCH = this.grid[i].notes['CH'];
+                const hasOH = this.grid[i].notes['OH'];
+                if (hasCH) { delete this.grid[i].notes['CH']; this.grid[i].notes['OH'] = true; }
+                if (hasOH) { delete this.grid[i].notes['OH']; this.grid[i].notes['CH'] = true; }
+            } else if (type === 'syncopate') {
+                if (i % 4 !== 0 && Math.random() > 0.5) this.grid[i].notes['CH'] = true;
+            } else if (type === 'euclidean') {
+                const hits = 7;
+                const spread = Math.floor(this.stepCount / hits);
+                if (i % spread === 0) this.grid[i].notes['CH'] = true;
+            } else if (type === 'every3rd') {
+                if (i % 3 === 0) this.grid[i].notes['CH'] = true;
+            }
+        }
+        
+        if (type === 'shiftR') {
+            const last = this.grid.pop();
+            this.grid.unshift(last);
+        } else if (type === 'shiftL') {
+            const first = this.grid.shift();
+            this.grid.push(first);
+        }
+        
+        this.renderGrid();
+    },
+
+    toggleNote(step, inst) {
+        this.saveState();
+        if (!this.grid[step].notes[inst]) {
+            this.grid[step].notes[inst] = true;
+        } else {
+            delete this.grid[step].notes[inst];
+        }
+        this.renderGrid();
+    },
+
+    renderGrid() {
+        const container = document.getElementById('hh_sequencerGrid');
+        container.innerHTML = '';
+        
+        this.instruments.forEach(inst => {
+            const row = document.createElement('div');
+            row.className = 'hh-grid-row';
+            
+            const label = document.createElement('div');
+            label.className = 'w-16 text-xs font-bold text-gray-400 flex items-center';
+            label.textContent = inst;
+            row.appendChild(label);
+            
+            for (let i = 0; i < this.stepCount; i++) {
+                const cell = document.createElement('div');
+                cell.className = `hh-step ${this.grid[i].notes[inst] ? 'active' : ''}`;
+                if (i === this.currentStep && this.isPlaying) cell.classList.add('playing');
+                if (i % 4 === 0) cell.classList.add('border-l-2', 'border-l-gray-500');
+                
+                cell.dataset.step = i;
+                cell.dataset.inst = inst;
+                row.appendChild(cell);
+            }
+            container.appendChild(row);
+        });
+    },
+
+    renderVelocity() {
+        const container = document.getElementById('hh_velocityGrid');
+        container.innerHTML = '';
+        
+        const spacer = document.createElement('div');
+        spacer.className = 'w-16 inline-block';
+        container.appendChild(spacer);
+        
+        for (let i = 0; i < this.stepCount; i++) {
+            const barContainer = document.createElement('div');
+            barContainer.className = 'inline-block relative h-full ml-[2px]'; 
+            barContainer.style.width = '30px'; 
+            
+            const bar = document.createElement('div');
+            bar.className = 'hh-velocity-bar';
+            bar.style.height = `${(this.grid[i].velocity / 127) * 100}%`;
+            
+            barContainer.appendChild(bar);
+            
+            barContainer.addEventListener('mousedown', (e) => {
+                this.saveState();
+                const rect = barContainer.getBoundingClientRect();
+                const y = e.clientY - rect.top;
+                const h = rect.height;
+                const val = Math.max(0, Math.min(127, Math.floor((1 - y/h) * 127)));
+                this.grid[i].velocity = val;
+                this.renderVelocity();
+            });
+            
+            container.appendChild(barContainer);
+        }
+    },
+
+    renderMixer() {
+        const container = document.getElementById('hh_mixerChannels');
+        container.innerHTML = '';
+        
+        this.channels.forEach(ch => {
+            const div = document.createElement('div');
+            div.className = 'w-20 bg-gray-800 rounded-lg p-2 flex flex-col items-center gap-2 border border-gray-700';
+            
+            div.innerHTML = `
+                <div class="text-xs font-bold text-cyan-400">${ch.id}</div>
+                <div class="flex gap-1">
+                    <button class="text-[10px] w-6 h-6 rounded ${ch.mute ? 'bg-red-500 text-white' : 'bg-gray-700 text-gray-400'}" data-action="mute" data-id="${ch.id}">M</button>
+                    <button class="text-[10px] w-6 h-6 rounded ${ch.solo ? 'bg-yellow-500 text-black' : 'bg-gray-700 text-gray-400'}" data-action="solo" data-id="${ch.id}">S</button>
+                </div>
+                <div class="v-slider-container">
+                    <input type="range" class="v-slider" min="-60" max="6" value="${ch.vol}" data-action="vol" data-id="${ch.id}">
+                </div>
+                <input type="range" class="w-16" min="-1" max="1" step="0.1" value="${ch.pan}" data-action="pan" data-id="${ch.id}">
+                <div class="text-[10px] text-gray-500">${ch.name}</div>
+            `;
+            container.appendChild(div);
+        });
+        
+        // Delegation for mixer controls to avoid global scope issues
+        container.querySelectorAll('button').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                 const action = e.target.dataset.action;
+                 const id = e.target.dataset.id;
+                 if(action === 'mute') this.toggleMute(id);
+                 if(action === 'solo') this.toggleSolo(id);
+            });
+        });
+        
+        container.querySelectorAll('input').forEach(inp => {
+            inp.addEventListener('input', (e) => {
+                 const action = e.target.dataset.action;
+                 const id = e.target.dataset.id;
+                 if(action === 'vol') this.setVol(id, e.target.value);
+                 if(action === 'pan') this.setPan(id, e.target.value);
+            });
+        });
+    },
+
+    toggleMute(id) {
+        const ch = this.channels.find(c => c.id === id);
+        if (ch) {
+            ch.mute = !ch.mute;
+            this.renderMixer();
+        }
+    },
+
+    toggleSolo(id) {
+        const ch = this.channels.find(c => c.id === id);
+        if (ch) {
+            ch.solo = !ch.solo;
+            this.renderMixer();
+        }
+    },
+
+    setVol(id, val) {
+        const ch = this.channels.find(c => c.id === id);
+        if (ch) {
+            ch.vol = parseFloat(val);
+            if (ch.synth) ch.synth.volume.value = ch.vol;
+        }
+    },
+
+    setPan(id, val) {
+        const ch = this.channels.find(c => c.id === id);
+        if (ch) {
+            ch.pan = parseFloat(val);
+        }
+    },
+    
+    resetMixer() {
+        this.channels.forEach(ch => {
+            ch.vol = -10;
+            ch.pan = 0;
+            ch.mute = false;
+            ch.solo = false;
+            if (ch.synth) ch.synth.volume.value = -10;
+        });
+        this.renderMixer();
+    },
+
+    togglePlay() {
+        if (this.isPlaying) {
+            this.stop();
+        } else {
+            this.start();
+        }
+    },
+
+    start() {
+        if (this.isPlaying) return;
+        Tone.start();
+        this.isPlaying = true;
+        this.currentStep = 0;
+        this.nextNoteTime = Tone.now();
+        this.timerID = requestAnimationFrame(this.scheduler.bind(this));
+        document.getElementById('hh_playBtn').innerHTML = '⏹️';
+    },
+
+    stop() {
+        this.isPlaying = false;
+        cancelAnimationFrame(this.timerID);
+        document.getElementById('hh_playBtn').innerHTML = '▶️';
+        document.querySelectorAll('.hh-step.playing').forEach(el => el.classList.remove('playing'));
+    },
+
+    scheduler() {
+        while (this.nextNoteTime < Tone.now() + this.scheduleAheadTime) {
+            this.scheduleNote(this.currentStep, this.nextNoteTime);
+            this.nextNote();
+        }
+        if (this.isPlaying) {
+            this.timerID = requestAnimationFrame(this.scheduler.bind(this));
+        }
+    },
+
+    nextNote() {
+        const secondsPerBeat = 60.0 / this.bpm;
+        let noteTime = 0.25 * secondsPerBeat; 
+        if (this.tripletMode) noteTime = (1/3) * secondsPerBeat; 
+        
+        this.nextNoteTime += noteTime;
+        this.currentStep++;
+        if (this.currentStep === this.stepCount) {
+            this.currentStep = 0;
+        }
+    },
+
+    scheduleNote(stepNumber, time) {
+        Tone.Draw.schedule(() => {
+            document.querySelectorAll('.hh-step.playing').forEach(el => el.classList.remove('playing'));
+            document.querySelectorAll(`.hh-step[data-step="${stepNumber}"]`).forEach(el => el.classList.add('playing'));
+        }, time);
+
+        const stepData = this.grid[stepNumber];
+        if (!stepData) return;
+
+        this.channels.forEach(ch => {
+            if (stepData.notes[ch.id]) {
+                if (ch.mute) return;
+                if (this.channels.some(c => c.solo) && !ch.solo) return;
+
+                if (ch.synth) {
+                    const vel = (stepData.velocity / 127) * (stepData.accent ? 1.2 : 1.0);
+                    if (ch.id === 'OH') {
+                        const len = parseInt(document.getElementById('hh_openLength').value) / 1000;
+                        ch.synth.triggerAttackRelease('C4', len, time, vel);
+                    } else if (['CH','PDH'].includes(ch.id)) {
+                        ch.synth.triggerAttackRelease('C4', 0.05, time, vel);
+                    } else {
+                        ch.synth.triggerAttackRelease(0.05, time, vel);
+                    }
+                }
+            }
+        });
+    },
+
+    randomizeSequence(type) {
+        this.saveState();
+        for (let i = 0; i < this.stepCount; i++) {
+            const step = this.grid[i];
+            this.instruments.forEach(inst => {
+                if (type === 'hh' && !['CH','OH','PDH'].includes(inst)) return;
+                if (Math.random() < 0.3) {
+                    step.notes[inst] = true;
+                } else {
+                    delete step.notes[inst];
+                }
+            });
+            step.velocity = 80 + Math.floor(Math.random() * 40);
+        }
+        this.renderGrid();
+        this.renderVelocity();
+    },
+    
+    randomize(type) {
+        this.randomizeSequence(type);
+    },
+
+    exportMidi() {
+        const track = new MidiWriter.Track();
+        track.setTempo(this.bpm);
+        
+        for (let i = 0; i < this.stepCount; i++) {
+            const step = this.grid[i];
+            const duration = this.tripletMode ? 'T42' : 'T32'; 
+            
+            const notes = [];
+            this.instruments.forEach(inst => {
+                if (step.notes[inst]) {
+                    notes.push(this.midiMap[inst] || 60);
+                }
+            });
+            
+            if (notes.length > 0) {
+                track.addEvent(new MidiWriter.NoteEvent({
+                    pitch: notes,
+                    duration: duration,
+                    velocity: step.velocity
+                }));
+            } else {
+                track.addEvent(new MidiWriter.NoteEvent({
+                    pitch: [0],
+                    duration: duration,
+                    velocity: 0,
+                    wait: duration
+                }));
+            }
+        }
+        
+        const writer = new MidiWriter.Writer([track]);
+        const dataUri = writer.dataUri();
+        
+        const modal = document.getElementById('hh_dragDropModal');
+        modal.classList.remove('hidden');
+        
+        document.getElementById('hh_modalDownloadBtn').onclick = () => {
+            const a = document.createElement('a');
+            a.href = dataUri;
+            a.download = 'hihat-pattern.mid';
+            a.click();
+        };
+        
+        const dragTarget = document.getElementById('hh_modalDragTarget');
+        dragTarget.ondragstart = (e) => {
+            e.dataTransfer.setData('DownloadURL', `audio/midi:hihat-pattern.mid:${dataUri}`);
+        };
+    }
+};
+
+// Make HiHatApp globally available (fix for inline handlers if any remain, though we moved to delegation)
+window.HiHatApp = HiHatApp;
+
+// ============================================================================
+// INITIALIZATION
+// ============================================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+    AudioPlayer.init();
+    UI.init();
+    console.log('🎵 AI Arranger initialized');
+});
+
+</script>
+
+</body>
+</html>
