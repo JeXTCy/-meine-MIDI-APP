@@ -76,16 +76,14 @@ const EditorView: React.FC<Props> = ({ initialContent, onBack }) => {
             }
         });
 
+        // Schedule a stop event at the exact end time using Tone.Transport
+        Tone.Transport.schedule((time) => {
+            Tone.Transport.stop();
+            setIsPlaying(false);
+        }, currentTime);
+
         Tone.Transport.start();
         setIsPlaying(true);
-        
-        // Auto stop hack (approximate)
-        setTimeout(() => {
-             if(Tone.Transport.state === 'started') {
-                 Tone.Transport.stop();
-                 setIsPlaying(false);
-             }
-        }, currentTime * 1000 + 1000);
     };
 
     return (
